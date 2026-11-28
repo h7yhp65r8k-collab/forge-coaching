@@ -32102,3 +32102,111 @@ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:tru
 })();
 </script>
 <!-- END FORGE V84.2 -->
+
+<script>
+(function () {
+  "use strict";
+
+  if (window.FORGE_V841) return;
+  window.FORGE_V841 = true;
+
+  let pending = false;
+
+  function cleanEditor() {
+    const root = document.getElementById("forge17");
+    const group = document.getElementById("f18-editor");
+    const scopes = [root, group].filter(Boolean);
+
+    scopes.forEach(scope => {
+
+      scope.querySelectorAll("select").forEach(select => {
+        const options = Array.from(select.options);
+
+        const personal = options.find(o =>
+          o.textContent.trim() === "Allenamento personale"
+        );
+
+        if (!personal) return;
+
+        const selected = select.value;
+        const seen = new Set();
+
+        options.forEach(option => {
+          if (seen.has(option.value)) {
+            option.remove();
+          } else {
+            seen.add(option.value);
+          }
+        });
+
+        const clients = Array.from(select.options)
+          .filter(o => o.value !== "");
+
+        const sorted = clients.slice().sort((a, b) =>
+          a.textContent.localeCompare(
+            b.textContent, "it",
+            { sensitivity: "base" }
+          )
+        );
+
+        if (clients.some((o, i) => o !== sorted[i])) {
+          sorted.forEach(o => select.appendChild(o));
+        }
+
+        if (Array.from(select.options)
+          .some(o => o.value === selected)) {
+          select.value = selected;
+        }
+      });
+
+      const headings = Array.from(
+        scope.querySelectorAll("h2,h3,h4")
+      ).filter(h =>
+        h.textContent.trim() === "Bozze salvate"
+      );
+
+      const parents = new Set();
+
+      headings.forEach(h => {
+        if (parents.has(h.parentElement)) {
+          h.remove();
+        } else {
+          parents.add(h.parentElement);
+        }
+      });
+    });
+  }
+
+  function schedule() {
+    if (pending) return;
+    pending = true;
+
+    requestAnimationFrame(() => {
+      pending = false;
+      cleanEditor();
+    });
+  }
+
+  function start() {
+    const observer = new MutationObserver(schedule);
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+
+    schedule();
+
+    console.log("FORGE V84.1 EDITOR FIX READY");
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener(
+      "DOMContentLoaded", start, { once: true }
+    );
+  } else {
+    start();
+  }
+
+})();
+</script>
