@@ -33111,3 +33111,582 @@ console.info("FORGE V85 TRAINING + TITANIUM READY");
 })();
 </script>
 <!-- END FORGE V85 -->
+
+<!-- FORGE V88 TITANIUM TRAINING FIX -->
+<style id="forge-v88-titanium">
+
+html:root body #app #mainNav{
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:13px!important;
+ perspective:none!important;
+}
+
+html:root body #app #mainNav button,
+html:root body #app #mainNav button[data-f64-visible="1"]{
+ position:relative!important;
+ min-height:118px!important;
+ border:2px solid #c6a15a!important;
+ border-radius:19px!important;
+ background:linear-gradient(
+ 145deg,#414349,#1c1d22 30%,
+ #08090b 70%,#292b30
+ )!important;
+ color:#f5dc9b!important;
+ font-weight:850!important;
+ font-size:13px!important;
+ padding:14px 8px!important;
+ text-shadow:0 2px 3px #000!important;
+ box-shadow:
+ inset 0 2px 2px #ffffff35,
+ inset 0 -4px 7px #000,
+ 0 4px 0 #765522,
+ 0 8px 15px #0009!important;
+ filter:none!important;
+ backdrop-filter:none!important;
+ animation:none!important;
+ transform:none!important;
+}
+
+html:root body #app #mainNav button span{
+ color:#f5dc9b!important;
+}
+
+html:root body #app #mainNav button svg{
+ width:35px!important;
+ height:35px!important;
+ color:#eac675!important;
+ filter:drop-shadow(0 3px 2px #000)!important;
+}
+
+html:root body #app #mainNav button::after{
+ animation:none!important;
+}
+
+html:root body #app #mainNav button:active{
+ transform:translateY(2px)!important;
+}
+
+html:root body #app #f29Cover{
+ border-color:#c6a15a!important;
+ filter:none!important;
+}
+
+#forge17 .f17-row,
+#forgeTrainingLive .ftCard{
+ background:linear-gradient(
+ 145deg,#26282e,#101114
+ )!important;
+ border:1px solid #9c8048!important;
+ border-radius:17px!important;
+ padding:14px!important;
+ box-shadow:0 4px 10px #0005!important;
+ overflow-wrap:anywhere;
+}
+
+#forge17 input,
+#forge17 textarea,
+#forge17 select,
+#ftPanel input,
+#ftPanel select{
+ background:#111216!important;
+ color:#fff!important;
+ border:1px solid #79643c!important;
+ border-radius:10px!important;
+ font-size:16px!important;
+}
+
+#forge17 summary{
+ color:#edce88!important;
+ font-weight:800!important;
+ padding:12px 4px!important;
+}
+
+#forge17 button,
+#ftPanel button{
+ border-radius:12px!important;
+}
+
+#ftClock{
+ background:linear-gradient(
+ 145deg,#292b30,#08090b
+ )!important;
+ color:#f5d68c!important;
+ border:1px solid #b99551!important;
+ border-radius:20px!important;
+ padding:18px!important;
+ font-size:38px!important;
+ font-variant-numeric:tabular-nums;
+ box-shadow:inset 0 2px 8px #000!important;
+}
+
+#ftMessage:not(:empty){
+ padding:12px;
+ margin:8px 0;
+ border:1px solid #a78b52;
+ border-radius:12px;
+ overflow-wrap:anywhere;
+}
+
+#ftPanel[hidden]{
+ display:none!important;
+}
+
+.ftSet{
+ grid-template-columns:
+ repeat(3,minmax(0,1fr)) auto!important;
+}
+
+.ftSet input{
+ min-width:0!important;
+ box-sizing:border-box!important;
+}
+
+</style>
+
+<script>
+(function(){
+"use strict";
+
+if(window.FORGE_V88_READY)return;
+window.FORGE_V88_READY=true;
+
+const $=id=>document.getElementById(id);
+
+const oldStyle=$("forge-black-titanium-3d");
+if(oldStyle)oldStyle.disabled=true;
+
+const oldFix=$("forge-titanium-final");
+if(oldFix)oldFix.disabled=true;
+
+/* PDF SMART IMPORT */
+
+function normalizePDF(value){
+
+return String(value||"")
+.replace(/\r\n?/g,"\n")
+.replace(/\u00a0/g," ")
+.replace(/[−–—]/g,"-")
+.replace(
+ /(?:^|[ \t]+-?[ \t]*)(giorno|giornata|day|seduta|allenamento)[ \t]*(\d+|[A-D])(?=\s|:|\(|$)/gim,
+ "\nGiorno $2"
+)
+.replace(
+ /^[ \t]*[-•]+[ \t]*/gm,""
+)
+.replace(
+ /([a-zà-ù)])(\d+\s*[x×]\s*\d+)/gi,
+ "$1 $2"
+)
+.replace(
+ /(\d+)\s*[x×]\s*-\s*(\d+)/gi,
+ "$1x$2"
+)
+.replace(
+ /[ \t]+[-•][ \t]+(?=[a-zà-ù][^;\n]{0,80}\d+\s*[x×]\s*\d+)/gi,
+ "\n"
+)
+.replace(/\n[ \t]+/g,"\n")
+.replace(/\n{3,}/g,"\n\n")
+.trim();
+
+}
+
+function description(root){
+
+const label=[...root.querySelectorAll("label")]
+.find(x=>x.textContent.trim()==="Descrizione");
+
+return label?.nextElementSibling;
+
+}
+
+function prepare(root,area){
+
+area.value=normalizePDF(area.value);
+
+const desc=description(root);
+
+if(desc&&typeof desc.value==="string"){
+
+desc.value=desc.value
+.split("Testo da verificare manualmente:")[0]
+.trim();
+
+desc.dispatchEvent(
+new Event("input",{bubbles:true})
+);
+
+}
+
+}
+
+function cleanNotes(root){
+
+const desc=description(root);
+if(!desc)return;
+
+const parts=desc.value.split(
+"Testo da verificare manualmente:"
+);
+
+if(parts.length<2)return;
+
+const base=parts.shift().trim();
+
+const unique=[...new Set(
+parts.join("\n")
+.split("\n")
+.map(x=>x.trim())
+.filter(Boolean)
+)];
+
+desc.value=[
+base,
+unique.length?
+"Testo da verificare manualmente:\n"+
+unique.join("\n"):""
+].filter(Boolean).join("\n");
+
+desc.dispatchEvent(
+new Event("input",{bubbles:true})
+);
+
+}
+
+function installImport(){
+
+const root=$("forge17");
+if(!root)return;
+
+const area=root.querySelector(
+'textarea[placeholder="Testo della scheda da verificare"]'
+);
+
+if(!area)return;
+
+const buttons=[...root.querySelectorAll("button")];
+
+const find=t=>buttons.find(
+b=>b.textContent.trim()===t
+);
+
+const convert=find("Converti testo verificato");
+const read=find("Leggi documento (anteprima)");
+const auto=find("Importa e converti automaticamente");
+
+if(!convert||!read||!auto)return;
+if(convert.dataset.f88)return;
+
+const originalConvert=convert.onclick;
+const originalRead=read.onclick;
+
+if(typeof originalConvert!=="function"||
+typeof originalRead!=="function")return;
+
+convert.dataset.f88="1";
+
+convert.onclick=async function(e){
+
+prepare(root,area);
+
+await originalConvert.call(this,e);
+
+cleanNotes(root);
+
+};
+
+auto.onclick=async function(e){
+
+if(auto.disabled)return;
+auto.disabled=true;
+
+try{
+
+area.value="";
+
+await originalRead.call(read,e);
+
+if(!area.value.trim())return;
+
+await convert.onclick.call(convert,e);
+
+}catch(err){
+
+alert(err.message||String(err));
+
+}finally{
+
+auto.disabled=false;
+
+}
+
+};
+
+}
+
+/* TRAINING START - RPC COMPATIBILITY */
+
+function getDB(){
+
+return [
+window.forgeSupabase,
+window.supabaseClient,
+window.sb,
+typeof db!=="undefined"?db:null
+].find(c=>c&&typeof c.rpc==="function"&&c.auth);
+
+}
+
+function sessionUUID(value){
+
+if(typeof value==="string"){
+
+return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+.test(value)?value:null;
+
+}
+
+if(Array.isArray(value))
+return sessionUUID(value[0]);
+
+if(value&&typeof value==="object"){
+
+return sessionUUID(
+value.session_id||
+value.id||
+value.forge_v511_start||
+null
+);
+
+}
+
+return null;
+
+}
+
+function installRPC(){
+
+const c=getDB();
+if(!c)return;
+
+if(!window.supabaseClient)
+window.supabaseClient=c;
+
+if(c.__forgeV88RPC)return;
+
+const original=c.rpc;
+
+c.rpc=function(name,args,options){
+
+const request=original.call(
+this,name,args,options
+);
+
+if(name!=="forge_v511_start"&&
+name!=="forge_v511_current")
+return request;
+
+return Promise.resolve(request).then(async result=>{
+
+if(result.error)return result;
+
+if(name==="forge_v511_current"){
+
+return {
+...result,
+data:Array.isArray(result.data)?
+result.data:
+result.data?.session_id?
+[result.data]:[]
+};
+
+}
+
+let id=sessionUUID(result.data);
+
+if(!id){
+
+const current=await original.call(
+this,"forge_v511_current",{}
+);
+
+if(!current.error){
+
+const active=Array.isArray(current.data)?
+current.data[0]:current.data;
+
+if(active?.workout_day_id===args?.p_workout_day_id){
+
+id=sessionUUID(active.session_id);
+
+}
+
+}
+
+}
+
+if(!id){
+
+return {
+...result,
+error:{
+message:
+"Sessione non identificata. Riapri Allenati e verifica l'allenamento in corso."
+}
+};
+
+}
+
+return {...result,data:id};
+
+});
+
+};
+
+c.__forgeV88RPC=true;
+
+}
+
+/* TRAINING TIMER - DISPLAY SYNC */
+
+let clockNode=null;
+let anchorTime=0;
+let anchorSeconds=0;
+let lastText="";
+let active=false;
+
+function parseClock(text){
+
+const p=String(text).trim().split(":");
+
+if(p.length!==3)return null;
+
+const n=p.map(Number);
+
+if(n.some(x=>!Number.isFinite(x)))return null;
+
+return n[0]*3600+n[1]*60+n[2];
+
+}
+
+function formatClock(n){
+
+n=Math.max(0,Math.floor(n));
+
+return [
+Math.floor(n/3600),
+Math.floor(n%3600/60),
+n%60
+].map(x=>String(x).padStart(2,"0")).join(":");
+
+}
+
+function syncClock(){
+
+const node=$("ftClock");
+const content=$("ftContent");
+
+if(!node||!content)return;
+
+const inWorkout=[...content.querySelectorAll("h3")]
+.some(x=>x.textContent.trim()==="Allenamento in corso");
+
+const message=$("ftMessage")?.textContent||"";
+
+const paused=/allenamento in pausa/i.test(message);
+
+if(!inWorkout||paused){
+
+active=false;
+return;
+
+}
+
+const current=parseClock(node.textContent);
+if(current===null)return;
+
+if(clockNode!==node||!active){
+
+clockNode=node;
+anchorSeconds=current;
+anchorTime=Date.now();
+lastText=node.textContent;
+active=true;
+
+}
+
+if(node.textContent!==lastText){
+
+const expected=anchorSeconds+
+Math.floor((Date.now()-anchorTime)/1000);
+
+if(current>expected+2){
+
+anchorSeconds=current;
+anchorTime=Date.now();
+
+}
+
+}
+
+const elapsed=anchorSeconds+
+Math.floor((Date.now()-anchorTime)/1000);
+
+lastText=formatClock(elapsed);
+
+if(node.textContent!==lastText)
+node.textContent=lastText;
+
+}
+
+/* INSTALLAZIONE */
+
+let pending=false;
+
+function install(){
+
+installRPC();
+installImport();
+
+}
+
+function schedule(){
+
+if(pending)return;
+pending=true;
+
+requestAnimationFrame(()=>{
+
+pending=false;
+install();
+
+});
+
+}
+
+new MutationObserver(schedule).observe(
+document.body,{
+childList:true,
+subtree:true
+});
+
+document.addEventListener(
+"visibilitychange",()=>{
+if(!document.hidden){
+install();
+syncClock();
+}
+}
+);
+
+install();
+
+setInterval(syncClock,1000);
+
+console.info(
+"FORGE V88 TITANIUM TRAINING READY"
+);
+
+})();
+</script>
+<!-- FORGE V88 END -->
