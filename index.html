@@ -31631,3 +31631,362 @@ console.log('FORGE V82.5 READY');
 
 })();
 </script>
+
+<style>
+.f83payments{
+ background:linear-gradient(145deg,#29251c,#101010);
+ border:1px solid #b18b42;
+ border-radius:16px;
+ padding:15px;
+ margin:12px 0;
+ color:#fff;
+}
+.f83payments h3{
+ color:#e5c675!important;
+}
+.f83payments input,
+.f83payments textarea{
+ width:100%;
+ box-sizing:border-box;
+ margin:5px 0 12px;
+}
+.f83payments button{
+ background:linear-gradient(145deg,#f7df99,#b38a39)!important;
+ color:#17130b!important;
+ border:1px solid #d6b66a;
+ border-radius:10px;
+ margin:5px 0;
+}
+.f83value{
+ background:#ffffff09;
+ border:1px solid #ffffff18;
+ padding:12px;
+ border-radius:10px;
+ margin:5px 0;
+ overflow-wrap:anywhere;
+ font-weight:600;
+}
+.f83order{
+ border-top:1px solid #8c713d;
+ padding:12px 0;
+ margin-top:12px;
+}
+</style>
+
+<script>
+(function(){
+'use strict';
+
+if(window.FORGE_V831)return;
+
+if(typeof renderShop!=='function'
+||typeof loadOrders!=='function'){
+ console.warn('Forge V83: Shop non trovato');
+ return;
+}
+
+window.FORGE_V831=true;
+
+function E(p,t,s,c){
+ const n=document.createElement(t);
+ if(s!==undefined)n.textContent=s;
+ if(c)n.className=c;
+ p.append(n);
+ return n;
+}
+
+function B(p,t,fn){
+ const b=E(p,'button',t);
+ b.type='button';
+ b.onclick=fn;
+ return b;
+}
+
+async function copy(value){
+ try{
+ await navigator.clipboard.writeText(value);
+ alert('Copiato');
+ }catch(e){
+ window.prompt('Copia questo testo:',value);
+ }
+}
+
+function field(p,label,value,multi){
+ E(p,'label',label);
+ const n=E(p,multi?'textarea':'input');
+ if(!multi)n.type='text';
+ n.value=value||'';
+ return n;
+}
+
+function info(p,label,value){
+ E(p,'small',label);
+ E(p,'div',value||'—','f83value');
+}
+
+function current(root,account){
+ return root.isConnected
+ &&typeof user!=='undefined'
+ &&user
+ &&user.id===account
+ &&document.getElementById('sectionTitle')
+ ?.textContent.trim()==='Forge Shop';
+}
+
+async function settings(){
+ const {data,error}=await db
+ .from('forge_payment_settings')
+ .select('*')
+ .eq('id',1)
+ .maybeSingle();
+
+ if(error)throw error;
+ return data;
+}
+
+async function mountSettings(){
+
+ const root=document.getElementById('sectionContent');
+
+ if(!root||!user)return;
+
+ const account=user.id;
+
+ if(!current(root,account))return;
+
+ root.querySelector('#f83settings')?.remove();
+
+ const panel=document.createElement('div');
+ panel.id='f83settings';
+ panel.className='f83payments';
+
+ root.prepend(panel);
+
+ E(panel,'h3','FORGE PAYMENTS');
+
+ try{
+
+ const s=await settings();
+
+ if(!current(panel,account))return;
+
+ if(role==='admin'){
+
+ E(panel,'p','Configurazione bonifico bancario');
+
+ const beneficiary=field(
+ panel,'Beneficiario',s?.beneficiary
+ );
+
+ const iban=field(
+ panel,'IBAN',s?.iban
+ );
+
+ iban.autocapitalize='characters';
+ iban.spellcheck=false;
+
+ const bank=field(
+ panel,'Nome banca',s?.bank_name
+ );
+
+ const instructions=field(
+ panel,'Istruzioni di pagamento',
+ s?.instructions,true
+ );
+
+ const label=E(panel,'label');
+
+ const enabled=E(label,'input');
+ enabled.type='checkbox';
+ enabled.style.width='auto';
+ enabled.checked=!!s?.enabled;
+
+ label.append(
+ document.createTextNode(
+ ' Mostra coordinate ai clienti'
+ ));
+
+ const save=B(panel,'Salva coordinate bancarie',
+ async()=>{
+
+ if(!confirm(
+ 'Confermi che le coordinate bancarie sono corrette?'
+ ))return;
+
+ save.disabled=true;
+
+ try{
+
+ const {error}=await db.rpc(
+ 'forge_v83_save_payment',{
+ p_beneficiary:beneficiary.value,
+ p_iban:iban.value,
+ p_bank_name:bank.value,
+ p_instructions:instructions.value,
+ p_enabled:enabled.checked
+ });
+
+ if(error)throw error;
+
+ alert('Coordinate bancarie salvate');
+
+ await mountSettings();
+ await mountOrders();
+
+ }catch(e){
+ alert(e.message||String(e));
+ }finally{
+ save.disabled=false;
+ }
+
+ });
+
+ }else{
+
+ if(!s?.enabled){
+ panel.remove();
+ return;
+ }
+
+ E(panel,'p','Pagamento tramite bonifico');
+
+ info(panel,'Beneficiario',s.beneficiary);
+
+ info(panel,'IBAN',s.iban);
+
+ B(panel,'Copia IBAN',()=>copy(s.iban));
+
+ if(s.bank_name){
+ info(panel,'Banca',s.bank_name);
+ }
+
+ E(panel,'p',s.instructions);
+
+ E(panel,'small',
+ 'Effettua il pagamento dopo aver registrato l’ordine.');
+
+ }
+
+ }catch(e){
+
+ if(current(panel,account)){
+ E(panel,'p',e.message||String(e));
+ }
+
+ }
+
+}
+
+async function mountOrders(){
+
+ const root=document.getElementById('ordersRoot');
+
+ if(!root||!user||role==='admin')return;
+
+ const account=user.id;
+
+ if(!current(root,account))return;
+
+ root.querySelector('#f83orders')?.remove();
+
+ try{
+
+ const s=await settings();
+
+ if(!s?.enabled)return;
+
+ const {data,error}=await db
+ .from('forge_shop_orders')
+ .select('id,package_title,price_eur,payment_status,payment_method')
+ .eq('client_id',account)
+ .eq('payment_method','bank_transfer')
+ .eq('payment_status','pending')
+ .order('created_at',{ascending:false});
+
+ if(error)throw error;
+
+ if(!current(root,account)||!data?.length)return;
+
+ root.querySelector('#f83orders')?.remove();
+
+ const panel=document.createElement('div');
+ panel.id='f83orders';
+ panel.className='f83payments';
+
+ root.prepend(panel);
+
+ E(panel,'h3','BONIFICI DA EFFETTUARE');
+
+ for(const order of data){
+
+ const card=E(panel,'div',undefined,'f83order');
+
+ E(card,'h3',order.package_title);
+
+ const amount=Number(order.price_eur)
+ .toLocaleString('it-IT',{
+ style:'currency',
+ currency:'EUR'
+ });
+
+ info(card,'Importo',amount);
+
+ info(card,'Beneficiario',s.beneficiary);
+
+ info(card,'IBAN',s.iban);
+
+ B(card,'Copia IBAN',()=>copy(s.iban));
+
+ const reason='FORGE '+order.id;
+
+ info(card,'Causale',reason);
+
+ B(card,'Copia causale',()=>copy(reason));
+
+ E(card,'p','In attesa di pagamento');
+
+ E(card,'small',s.instructions);
+
+ }
+
+ }catch(e){
+
+ if(current(root,account)){
+ const p=E(root,'p',
+ 'Istruzioni bonifico non disponibili: '+
+ (e.message||String(e)));
+ p.id='f83orders';
+ }
+
+ }
+
+}
+
+const oldOrders=loadOrders;
+
+loadOrders=async function(...args){
+
+ const result=await oldOrders.apply(this,args);
+
+ await mountOrders();
+
+ return result;
+
+};
+
+const oldShop=renderShop;
+
+renderShop=async function(...args){
+
+ const result=await oldShop.apply(this,args);
+
+ await mountSettings();
+
+ return result;
+
+};
+
+console.log('FORGE V83.1 PAYMENTS UI READY');
+
+})();
+</script>
