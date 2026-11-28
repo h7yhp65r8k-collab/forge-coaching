@@ -30866,3 +30866,366 @@ html[data-forge-luxury79="1"]
 }
 </style>
 <!-- FINE FORGE V80 -->
+
+<style>
+#calendarDetails .f82-grid{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:7px;
+ margin:8px 0 16px;
+}
+#calendarDetails .f82-slot{
+ padding:10px 3px!important;
+ min-height:42px;
+ border-radius:10px;
+ font-size:13px;
+ text-align:center;
+ background:#202020;
+ color:#999;
+ border:1px solid #444;
+}
+#calendarDetails .f82-free{
+ background:linear-gradient(145deg,#254b36,#14251b);
+ color:#a0e4b5;
+ border-color:#417957;
+}
+#calendarDetails .f82-booking{
+ background:linear-gradient(145deg,#29251c,#111);
+ border:1px solid #b7954e;
+ border-radius:14px;
+ padding:12px;
+ margin:10px 0;
+ color:#fff;
+}
+#calendarDetails .f82-actions{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:7px;
+ margin-top:10px;
+}
+#calendarDetails .f82-actions button{
+ padding:10px 4px!important;
+ font-size:12px;
+}
+#calendarDetails .f82-controls{
+ display:flex;
+ gap:6px;
+ flex-wrap:wrap;
+ margin:10px 0;
+}
+#calendarDetails .f82-controls button{
+ flex:1;
+ padding:10px 5px!important;
+}
+#calendarDetails .f82-selected{
+ background:linear-gradient(145deg,#f9df91,#b58b37)!important;
+ color:#111!important;
+}
+#calendarDays{
+ display:grid!important;
+ grid-template-columns:repeat(7,minmax(0,1fr))!important;
+ gap:4px!important;
+}
+#calendarDays button{
+ min-width:0!important;
+ padding:8px 1px!important;
+}
+</style>
+
+<script>
+(function(){
+'use strict';
+
+if(window.FORGE_V824)return;
+
+if(typeof renderCalendarSlots!=='function'
+||typeof renderAdminBookings!=='function'
+||typeof loadCalendar!=='function'){
+ console.warn('Forge V82: calendario non trovato');
+ return;
+}
+
+window.FORGE_V824=true;
+
+let duration=60;
+let onlyFree=true;
+let mode='in_person';
+
+function E(parent,tag,text,cls){
+ const n=document.createElement(tag);
+ if(text!==undefined)n.textContent=text;
+ if(cls)n.className=cls;
+ parent.appendChild(n);
+ return n;
+}
+
+function B(parent,label,fn,cls){
+ const b=E(parent,'button',label,cls);
+ b.type='button';
+ b.onclick=fn;
+ return b;
+}
+
+function T(value){
+ return String(value||'').slice(0,5);
+}
+
+function statusLabel(s){
+ return ({
+ pending:'In attesa',
+ confirmed:'Confermata',
+ approved:'Confermata',
+ cancelled:'Annullata',
+ rejected:'Rifiutata',
+ completed:'Completata'
+ })[s]||s;
+}
+
+renderAdminBookings=function(root,bookings){
+
+ E(root,'h3','Gestione prenotazioni');
+
+ if(!bookings.length){
+ E(root,'p','Nessuna prenotazione per questa giornata.');
+ }
+
+ bookings.forEach(b=>{
+
+ const card=E(root,'div',undefined,'f82-booking');
+ card.dataset.bookingId=b.id;
+
+ const name=E(card,'strong','Caricamento cliente…');
+
+ db.from('forge_v4_bookings')
+ .select('client_name')
+ .eq('booking_id',b.id)
+ .maybeSingle()
+ .then(({data,error})=>{
+ name.textContent=!error&&data?.client_name
+ ?data.client_name
+ :'Cliente · '+b.client_id.slice(0,8);
+ }).catch(()=>{
+ name.textContent='Cliente · '+b.client_id.slice(0,8);
+ });
+
+ E(card,'h3',T(b.start_time)+' – '+T(b.end_time));
+
+ E(card,'p',statusLabel(b.status)+' · '+
+ (b.session_mode==='online'?'Online':'In presenza'));
+
+ if(!['pending','confirmed','approved'].includes(b.status))
+ return;
+
+ const actions=E(card,'div',undefined,'f82-actions');
+
+ async function manage(action,date,start){
+
+ if(!confirm('Confermi questa operazione?'))return;
+
+ const buttons=actions.querySelectorAll('button');
+ buttons.forEach(x=>x.disabled=true);
+
+ try{
+ const {error}=await db.rpc(
+ 'forge_v82_manage_booking',{
+ p_booking_id:b.id,
+ p_action:action,
+ p_date:date||null,
+ p_start:start||null
+ });
+
+ if(error)throw error;
+
+ await loadCalendar();
+
+ }catch(e){
+ alert(e.message||String(e));
+ }finally{
+ buttons.forEach(x=>x.disabled=false);
+ }
+ }
+
+ if(b.status==='pending'){
+ B(actions,'✓ Conferma',()=>manage('confirm'),'f82-selected');
+ B(actions,'Rifiuta',()=>manage('reject'));
+ }
+
+ B(actions,'Annulla',()=>manage('cancel'));
+
+ B(actions,'Sposta',()=>{
+
+ if(card.querySelector('.f82-move'))return;
+
+ const panel=E(card,'div',undefined,'f82-move');
+
+ E(panel,'label','Nuova data');
+ const date=E(panel,'input');
+ date.type='date';
+ date.value=b.booking_date;
+
+ E(panel,'label','Nuovo orario');
+ const time=E(panel,'input');
+ time.type='time';
+ time.step=900;
+ time.value=T(b.start_time);
+
+ B(panel,'Salva spostamento',()=>{
+ if(!date.value||!time.value)return;
+ manage('reschedule',date.value,time.value);
+ },'f82-selected');
+
+ B(panel,'Chiudi',()=>panel.remove());
+
+ });
+
+ });
+
+};
+
+renderCalendarSlots=async function(
+root,slots,day,request,bookings
+){
+
+ const panel=E(root,'div');
+
+ E(panel,'h3','FORGE SMART CALENDAR');
+
+ const durations=E(panel,'div',undefined,'f82-controls');
+
+ [30,60,90].forEach(n=>{
+ B(durations,n+' min',()=>{
+ duration=n;
+ loadCalendar();
+ },duration===n?'f82-selected':'');
+ });
+
+ const controls=E(panel,'div',undefined,'f82-controls');
+
+ B(controls,onlyFree?'Solo liberi':'Tutti gli orari',()=>{
+ onlyFree=!onlyFree;
+ loadCalendar();
+ });
+
+ const date=E(controls,'input');
+ date.type='date';
+ date.value=day;
+ date.onchange=()=>{
+ if(!date.value)return;
+ selectedDay=date.value;
+ calendarWeek=monday(selectedDay);
+ loadCalendar();
+ };
+
+ if(!calendarAdminOnly()){
+
+ const select=E(panel,'select');
+
+ [['in_person','In presenza'],['online','Online']]
+ .forEach(([value,label])=>{
+ const o=E(select,'option',label);
+ o.value=value;
+ });
+
+ select.value=mode;
+ select.onchange=()=>mode=select.value;
+
+ }
+
+ const output=E(panel,'div');
+ E(output,'p','Caricamento disponibilità…');
+
+ try{
+
+ const {data,error}=await db.rpc(
+ 'forge_v82_smart_slots',{
+ p_date:day,
+ p_duration:duration
+ });
+
+ if(error)throw error;
+ if(!panel.isConnected||request!==calendarSerial)return;
+
+ output.replaceChildren();
+
+ const rows=data||[];
+ const free=rows.filter(s=>s.slot_status==='available');
+
+ E(output,'p',free.length+' orari disponibili');
+
+ const groups=[
+ ['Mattina',9,12],
+ ['Pomeriggio',12,17],
+ ['Sera',17,20]
+ ];
+
+ groups.forEach(([label,min,max])=>{
+
+ const list=rows.filter(s=>{
+ const hour=Number(T(s.slot_start).slice(0,2));
+ return hour>=min&&hour<max&&
+ (!onlyFree||s.slot_status==='available');
+ });
+
+ if(!list.length)return;
+
+ E(output,'h4',label);
+
+ const grid=E(output,'div',undefined,'f82-grid');
+
+ list.forEach(s=>{
+
+ const available=s.slot_status==='available';
+
+ const b=B(grid,T(s.slot_start),async()=>{
+
+ if(!available||calendarAdminOnly())return;
+
+ if(!confirm(
+ 'Prenotare '+T(s.slot_start)+' – '+
+ T(s.slot_end)+'?'
+ ))return;
+
+ b.disabled=true;
+
+ try{
+
+ const {error}=await db.rpc(
+ 'forge_request_booking',{
+ p_date:day,
+ p_start:s.slot_start,
+ p_duration:duration,
+ p_mode:mode
+ });
+
+ if(error)throw error;
+
+ alert('Richiesta inviata al coach');
+ await loadCalendar();
+
+ }catch(e){
+ alert(e.message||String(e));
+ b.disabled=false;
+ }
+
+ },'f82-slot'+(available?' f82-free':''));
+
+ b.disabled=!available||calendarAdminOnly();
+
+ });
+
+ });
+
+ if(onlyFree&&!free.length){
+ E(output,'p','Nessun orario disponibile.');
+ }
+
+ }catch(e){
+ output.textContent=e.message||String(e);
+ }
+
+};
+
+console.log('FORGE V82.4 SMART CALENDAR READY');
+
+})();
+</script>
