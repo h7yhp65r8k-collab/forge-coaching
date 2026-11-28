@@ -512,6 +512,7 @@ const db=window.supabase.createClient(
 SUPABASE_URL,SUPABASE_KEY
 );
 
+window.forgeSupabase=db;
 let user=null;
 let role='client';
 let active='';
@@ -10514,21 +10515,18 @@ c=>({"&":"&amp;","<":"&lt;",
 }
 
 function findDB(){
-const candidates=[
-typeof sb!=="undefined"?sb:null,
-typeof supabaseClient!=="undefined"?supabaseClient:null,
-typeof supabase!=="undefined"?supabase:null,
-typeof client!=="undefined"?client:null,
-typeof supabaseDb!=="undefined"?supabaseDb:null,
-window.sb,window.supabaseClient
-];
-return candidates.find(x=>
-x&&typeof x.rpc==="function"&&x.auth);
+return [window.forgeSupabase,window.supabaseClient,window.sb,typeof sb!=="undefined"?sb:null,typeof supabaseClient!=="undefined"?supabaseClient:null].find(x=>x&&typeof x.rpc==="function"&&x.auth);
 }
-
 async function rpc(name,args={}){
-const r=await db.rpc(name,args);
-if(r.error) throw r.error;
+const r=await db.rpc(name,args);if(r.error)throw r.error;
+if(name==="forge_v511_current")return (Array.isArray(r.data)?r.data:[r.data]).filter(x=>x?.session_id);
+if(name==="forge_v511_start"){
+const v=Array.isArray(r.data)?r.data[0]:r.data;
+const id=typeof v==="string"?v:v?.session_id||v?.id||v?.forge_v511_start;
+if(id)return id;
+const rows=await rpc("forge_v511_current");const current=rows.find(x=>x.workout_day_id===args.p_workout_day_id);if(current)return current.session_id;
+throw Error("Sessione non identificata: verifica lo storico prima di riprovare.");
+}
 return r.data;
 }
 
@@ -11498,7 +11496,7 @@ enhance();
 
 })();
 </script>
-</body>
+
 <script>
 (function(){
 "use strict";
@@ -12788,7 +12786,8 @@ const result=[];
 let day={title:"Giorno 1",exercises:[]};
 let unmatched=[];
 
-for(const raw of extracted.value.split("\n")){
+const normalized=extracted.value.replace(/\r\n?/g,"\n").replace(/\u00a0/g," ").replace(/[–—−]/g,"-").replace(/(?:^|[ \t]+)(?:[-•]\s*)?(giorno|giornata|day|seduta|allenamento)[ \t]*(\d+|[A-D])(?=\s|:|\(|$)/gim,"\nGiorno $2").replace(/^[ \t]*[-•]+[ \t]*/gm,"").replace(/([a-zà-ù)])(\d+\s*[x×]\s*\d+)/gi,"$1 $2").replace(/(\d+)\s*[x×]\s*-\s*(\d+)/gi,"$1x$2");
+for(const raw of normalized.split("\n")){
 const urls=raw.match(/https?:\/\/[^\s<>]+/gi)||[];
 const line=raw.replace(/https?:\/\/[^\s<>]+/gi,"").trim();
 const yt=urls.filter(u=>{try{return /^(www\.|m\.)?youtube\.com$|^youtu\.be$/i.test(new URL(u).hostname)}catch{return false}});
@@ -12824,7 +12823,8 @@ throw Error("Nessuna serie riconosciuta. Usa il formato: Panca piana 4x10.");
 
 days=result;
 source="pdf_import";
-if(unmatched.length)description.value=(description.value?description.value+"\n":"")+"Testo da verificare manualmente:\n"+unmatched.join("\n");
+description.value=description.value.split("Testo da verificare manualmente:")[0].trim();
+if(unmatched.length)description.value=(description.value?description.value+"\n":"")+"Testo da verificare manualmente:\n"+[...new Set(unmatched.map(x=>x.trim()).filter(Boolean))].join("\n");
 draftId=null;
 linkedDocument=null;
 renderEditor();
@@ -32443,15 +32443,7 @@ row.appendChild(details);
 });
 }
 
-document.addEventListener("click",function(e){
-const b=e.target.closest("button");
-if(!b)return;
 
-if(/converti testo|converti in bozza/i.test(b.textContent)){
-const root=document.getElementById("forge17");
-if(root)prepare(root);
-}
-},true);
 
 let pending=false;
 
@@ -32937,180 +32929,7 @@ html:root body #app #f29Cover {
 </style>
 
 <!-- FORGE BLACK TITANIUM 3D END -->
-<!-- FORGE V85 TRAINING + TITANIUM -->
-<style>
-html:root body #app #mainNav {
- grid-template-columns:repeat(3,minmax(0,1fr))!important;
- gap:10px!important;
-}
-html:root body #app #mainNav button {
- min-height:112px!important;
- border:2px solid transparent!important;
- border-radius:19px!important;
- background:
- linear-gradient(145deg,#34363b,#101114,#050506,#242424) padding-box,
- linear-gradient(135deg,#fff1bd,#c69a42,#74501a,#ffe4a0) border-box!important;
- color:white!important;
- font-size:11px!important;
- font-weight:800!important;
- box-shadow:inset 0 2px 3px #ffffff40,
- inset 0 -4px 6px #000,
- 0 4px 0 #74501a,
- 0 7px 14px #0009!important;
- filter:none!important;
-}
-html:root body #app #mainNav button svg {
- color:#e9c675!important;
- width:34px!important;
- height:34px!important;
- filter:drop-shadow(0 2px 1px #74501a)!important;
-}
-html:root body #app #mainNav button span {
- color:white!important;
-}
-html:root body #app #mainNav button:active {
- transform:translateY(3px) scale(.97)!important;
-}
-#ftPanel.forge85-open:not([hidden]){
- position:fixed!important;
- inset:0!important;
- z-index:100000!important;
- overflow:auto!important;
- background:#08090b!important;
- padding:20px 14px 90px!important;
-}
-</style>
 
-<script>
-(function(){
-"use strict";
-
-if(window.FORGE_V85_READY)return;
-
-const c=window.forgeSupabase||
-window.supabaseClient;
-
-if(!c||typeof c.rpc!=="function"){
- console.warn("FORGE V85: Supabase non disponibile");
- return;
-}
-
-window.FORGE_V85_READY=true;
-
-const originalRpc=c.rpc.bind(c);
-
-c.rpc=function(name,...args){
-
- const request=originalRpc(name,...args);
-
- if(name!=="forge_v511_current"&&
- name!=="forge_v511_start"){
- return request;
- }
-
- return Promise.resolve(request).then(r=>{
-
- if(r.error)return r;
-
- if(name==="forge_v511_current"){
-
- const rows=Array.isArray(r.data)?
- r.data:r.data?[r.data]:[];
-
- return {
- ...r,
- data:rows.filter(x=>x&&x.session_id)
- };
-
- }
-
- if(name==="forge_v511_start"){
-
- const value=Array.isArray(r.data)?
- r.data[0]:r.data;
-
- return {
- ...r,
- data:typeof value==="object"&&value?
- value.session_id||value.id||value:value
- };
-
- }
-
- return r;
-
- });
-
-};
-
-const get=id=>document.getElementById(id);
-
-let opened=false;
-
-document.addEventListener("click",function(e){
-
- const b=e.target.closest("button");
- if(!b)return;
-
- if(b.id==="ftClose"){
- opened=false;
- const panel=get("ftPanel");
- if(panel){
- panel.classList.remove("forge85-open");
- panel.hidden=true;
- }
- return;
- }
-
- if(b.textContent.trim()==="Apri scheda e timer"||
- b.id==="ftLaunch"){
-
- const panel=get("ftPanel");
-
- if(panel){
- opened=true;
- panel.classList.add("forge85-open");
- document.body.append(panel);
- panel.hidden=false;
- }
-
- }
-
-},true);
-
-function sync(){
-
- const panel=get("ftPanel");
- const app=get("app");
-
- if(!panel||!app)return;
-
- if(app.classList.contains("hidden")){
- opened=false;
- panel.hidden=true;
- panel.classList.remove("forge85-open");
- return;
- }
-
- if(opened){
-
- if(panel.parentElement!==document.body){
- document.body.append(panel);
- }
-
- if(panel.hidden)panel.hidden=false;
-
- }
-
-}
-
-setInterval(sync,350);
-
-console.info("FORGE V85 TRAINING + TITANIUM READY");
-
-})();
-</script>
-<!-- END FORGE V85 -->
 
 <!-- FORGE V88 TITANIUM TRAINING FIX -->
 <style id="forge-v88-titanium">
@@ -33244,449 +33063,9 @@ html:root body #app #f29Cover{
 </style>
 
 <script>
-(function(){
-"use strict";
-
-if(window.FORGE_V88_READY)return;
-window.FORGE_V88_READY=true;
-
-const $=id=>document.getElementById(id);
-
-const oldStyle=$("forge-black-titanium-3d");
-if(oldStyle)oldStyle.disabled=true;
-
-const oldFix=$("forge-titanium-final");
-if(oldFix)oldFix.disabled=true;
-
-/* PDF SMART IMPORT */
-
-function normalizePDF(value){
-
-return String(value||"")
-.replace(/\r\n?/g,"\n")
-.replace(/\u00a0/g," ")
-.replace(/[−–—]/g,"-")
-.replace(
- /(?:^|[ \t]+-?[ \t]*)(giorno|giornata|day|seduta|allenamento)[ \t]*(\d+|[A-D])(?=\s|:|\(|$)/gim,
- "\nGiorno $2"
-)
-.replace(
- /^[ \t]*[-•]+[ \t]*/gm,""
-)
-.replace(
- /([a-zà-ù)])(\d+\s*[x×]\s*\d+)/gi,
- "$1 $2"
-)
-.replace(
- /(\d+)\s*[x×]\s*-\s*(\d+)/gi,
- "$1x$2"
-)
-.replace(
- /[ \t]+[-•][ \t]+(?=[a-zà-ù][^;\n]{0,80}\d+\s*[x×]\s*\d+)/gi,
- "\n"
-)
-.replace(/\n[ \t]+/g,"\n")
-.replace(/\n{3,}/g,"\n\n")
-.trim();
-
-}
-
-function description(root){
-
-const label=[...root.querySelectorAll("label")]
-.find(x=>x.textContent.trim()==="Descrizione");
-
-return label?.nextElementSibling;
-
-}
-
-function prepare(root,area){
-
-area.value=normalizePDF(area.value);
-
-const desc=description(root);
-
-if(desc&&typeof desc.value==="string"){
-
-desc.value=desc.value
-.split("Testo da verificare manualmente:")[0]
-.trim();
-
-desc.dispatchEvent(
-new Event("input",{bubbles:true})
-);
-
-}
-
-}
-
-function cleanNotes(root){
-
-const desc=description(root);
-if(!desc)return;
-
-const parts=desc.value.split(
-"Testo da verificare manualmente:"
-);
-
-if(parts.length<2)return;
-
-const base=parts.shift().trim();
-
-const unique=[...new Set(
-parts.join("\n")
-.split("\n")
-.map(x=>x.trim())
-.filter(Boolean)
-)];
-
-desc.value=[
-base,
-unique.length?
-"Testo da verificare manualmente:\n"+
-unique.join("\n"):""
-].filter(Boolean).join("\n");
-
-desc.dispatchEvent(
-new Event("input",{bubbles:true})
-);
-
-}
-
-function installImport(){
-
-const root=$("forge17");
-if(!root)return;
-
-const area=root.querySelector(
-'textarea[placeholder="Testo della scheda da verificare"]'
-);
-
-if(!area)return;
-
-const buttons=[...root.querySelectorAll("button")];
-
-const find=t=>buttons.find(
-b=>b.textContent.trim()===t
-);
-
-const convert=find("Converti testo verificato");
-const read=find("Leggi documento (anteprima)");
-const auto=find("Importa e converti automaticamente");
-
-if(!convert||!read||!auto)return;
-if(convert.dataset.f88)return;
-
-const originalConvert=convert.onclick;
-const originalRead=read.onclick;
-
-if(typeof originalConvert!=="function"||
-typeof originalRead!=="function")return;
-
-convert.dataset.f88="1";
-
-convert.onclick=async function(e){
-
-prepare(root,area);
-
-await originalConvert.call(this,e);
-
-cleanNotes(root);
-
-};
-
-auto.onclick=async function(e){
-
-if(auto.disabled)return;
-auto.disabled=true;
-
-try{
-
-area.value="";
-
-await originalRead.call(read,e);
-
-if(!area.value.trim())return;
-
-await convert.onclick.call(convert,e);
-
-}catch(err){
-
-alert(err.message||String(err));
-
-}finally{
-
-auto.disabled=false;
-
-}
-
-};
-
-}
-
-/* TRAINING START - RPC COMPATIBILITY */
-
-function getDB(){
-
-return [
-window.forgeSupabase,
-window.supabaseClient,
-window.sb,
-typeof db!=="undefined"?db:null
-].find(c=>c&&typeof c.rpc==="function"&&c.auth);
-
-}
-
-function sessionUUID(value){
-
-if(typeof value==="string"){
-
-return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-.test(value)?value:null;
-
-}
-
-if(Array.isArray(value))
-return sessionUUID(value[0]);
-
-if(value&&typeof value==="object"){
-
-return sessionUUID(
-value.session_id||
-value.id||
-value.forge_v511_start||
-null
-);
-
-}
-
-return null;
-
-}
-
-function installRPC(){
-
-const c=getDB();
-if(!c)return;
-
-if(!window.supabaseClient)
-window.supabaseClient=c;
-
-if(c.__forgeV88RPC)return;
-
-const original=c.rpc;
-
-c.rpc=function(name,args,options){
-
-const request=original.call(
-this,name,args,options
-);
-
-if(name!=="forge_v511_start"&&
-name!=="forge_v511_current")
-return request;
-
-return Promise.resolve(request).then(async result=>{
-
-if(result.error)return result;
-
-if(name==="forge_v511_current"){
-
-return {
-...result,
-data:Array.isArray(result.data)?
-result.data:
-result.data?.session_id?
-[result.data]:[]
-};
-
-}
-
-let id=sessionUUID(result.data);
-
-if(!id){
-
-const current=await original.call(
-this,"forge_v511_current",{}
-);
-
-if(!current.error){
-
-const active=Array.isArray(current.data)?
-current.data[0]:current.data;
-
-if(active?.workout_day_id===args?.p_workout_day_id){
-
-id=sessionUUID(active.session_id);
-
-}
-
-}
-
-}
-
-if(!id){
-
-return {
-...result,
-error:{
-message:
-"Sessione non identificata. Riapri Allenati e verifica l'allenamento in corso."
-}
-};
-
-}
-
-return {...result,data:id};
-
-});
-
-};
-
-c.__forgeV88RPC=true;
-
-}
-
-/* TRAINING TIMER - DISPLAY SYNC */
-
-let clockNode=null;
-let anchorTime=0;
-let anchorSeconds=0;
-let lastText="";
-let active=false;
-
-function parseClock(text){
-
-const p=String(text).trim().split(":");
-
-if(p.length!==3)return null;
-
-const n=p.map(Number);
-
-if(n.some(x=>!Number.isFinite(x)))return null;
-
-return n[0]*3600+n[1]*60+n[2];
-
-}
-
-function formatClock(n){
-
-n=Math.max(0,Math.floor(n));
-
-return [
-Math.floor(n/3600),
-Math.floor(n%3600/60),
-n%60
-].map(x=>String(x).padStart(2,"0")).join(":");
-
-}
-
-function syncClock(){
-
-const node=$("ftClock");
-const content=$("ftContent");
-
-if(!node||!content)return;
-
-const inWorkout=[...content.querySelectorAll("h3")]
-.some(x=>x.textContent.trim()==="Allenamento in corso");
-
-const message=$("ftMessage")?.textContent||"";
-
-const paused=/allenamento in pausa/i.test(message);
-
-if(!inWorkout||paused){
-
-active=false;
-return;
-
-}
-
-const current=parseClock(node.textContent);
-if(current===null)return;
-
-if(clockNode!==node||!active){
-
-clockNode=node;
-anchorSeconds=current;
-anchorTime=Date.now();
-lastText=node.textContent;
-active=true;
-
-}
-
-if(node.textContent!==lastText){
-
-const expected=anchorSeconds+
-Math.floor((Date.now()-anchorTime)/1000);
-
-if(current>expected+2){
-
-anchorSeconds=current;
-anchorTime=Date.now();
-
-}
-
-}
-
-const elapsed=anchorSeconds+
-Math.floor((Date.now()-anchorTime)/1000);
-
-lastText=formatClock(elapsed);
-
-if(node.textContent!==lastText)
-node.textContent=lastText;
-
-}
-
-/* INSTALLAZIONE */
-
-let pending=false;
-
-function install(){
-
-installRPC();
-installImport();
-
-}
-
-function schedule(){
-
-if(pending)return;
-pending=true;
-
-requestAnimationFrame(()=>{
-
-pending=false;
-install();
-
-});
-
-}
-
-new MutationObserver(schedule).observe(
-document.body,{
-childList:true,
-subtree:true
-});
-
-document.addEventListener(
-"visibilitychange",()=>{
-if(!document.hidden){
-install();
-syncClock();
-}
-}
-);
-
-install();
-
-setInterval(syncClock,1000);
-
-console.info(
-"FORGE V88 TITANIUM TRAINING READY"
-);
-
-})();
+for(const id of ['forge-black-titanium-3d','forge-titanium-final']){const n=document.getElementById(id);if(n)n.disabled=true;}
 </script>
 <!-- FORGE V88 END -->
+
+</body>
+</html>
