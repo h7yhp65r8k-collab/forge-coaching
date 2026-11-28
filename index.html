@@ -32210,3 +32210,268 @@ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:tru
 
 })();
 </script>
+<style>
+.f87-menu{
+display:grid;
+grid-template-columns:1fr;
+gap:9px;
+margin:12px 0;
+}
+.f87-menu button{
+width:100%;
+padding:13px;
+border:1px solid #c7a454;
+border-radius:12px;
+background:linear-gradient(135deg,#e9cf87,#b99446);
+color:#111;
+font-weight:700;
+font-size:14px;
+}
+.f87-menu .f87-danger{
+background:#301c20;
+color:#ffaaaa;
+border-color:#a95757;
+}
+.f87-menu .f87-secondary{
+background:#202020;
+color:#e6c575;
+}
+.f87-heading{
+color:#e6c575;
+font-weight:800;
+font-size:18px;
+margin:10px 0;
+}
+.f87-advanced{
+margin:8px 0;
+padding:10px;
+border:1px solid #55482c;
+border-radius:10px;
+}
+</style>
+
+<script>
+/* FORGE V87 EASY BUILDER */
+(function(){
+"use strict";
+
+if(window.FORGE_V87_READY)return;
+window.FORGE_V87_READY=true;
+
+function normalize(text){
+return text
+.replace(/\u00a0/g," ")
+.replace(/\r\n?/g,"\n")
+.replace(
+/^[ \t]*[-–—•]*[ \t]*(giorno|giornata|day|allenamento|seduta)[ \t]*(\d+|[A-D])(?=\s|\(|:|$)/gim,
+"Giorno $2"
+)
+.replace(
+/^[ \t]*[-–—•]+[ \t]*/gm,""
+)
+.replace(
+/(\d+)\s*[x×]\s*-\s*(\d+)/gi,
+"$1x$2"
+)
+.replace(
+/([a-zàèéìòù)])(\d+\s*[x×]\s*\d+)/gi,
+"$1 $2"
+);
+}
+
+function prepare(root){
+root.querySelectorAll("textarea").forEach(el=>{
+if(el.value.trim()){
+el.value=normalize(el.value);
+}
+});
+}
+
+function find(root,regex){
+return [...root.querySelectorAll("button")]
+.find(b=>regex.test(b.textContent.trim()));
+}
+
+function reveal(el){
+if(!el)return;
+let p=el;
+while(p){
+if(p.tagName==="DETAILS")p.open=true;
+p=p.parentElement;
+}
+el.scrollIntoView({
+behavior:"smooth",
+block:"center"
+});
+}
+
+function make(menu,label,action,cls){
+const b=document.createElement("button");
+b.type="button";
+b.textContent=label;
+if(cls)b.className=cls;
+b.onclick=action;
+menu.appendChild(b);
+return b;
+}
+
+function install(){
+const root=document.getElementById("forge17");
+if(!root)return;
+
+const reset=find(root,/^Nuova scheda da zero$/i);
+if(!reset)return;
+
+const editor=reset.closest("details");
+if(!editor)return;
+
+const old=document.getElementById("forge-v86-reset");
+if(old)old.remove();
+
+if(!editor.querySelector(".f87-menu")){
+const menu=document.createElement("div");
+menu.className="f87-menu";
+
+const heading=document.createElement("div");
+heading.className="f87-heading";
+heading.textContent="CREAZIONE RAPIDA";
+menu.appendChild(heading);
+
+make(menu,"＋ Crea nuova scheda",()=>{
+const b=find(editor,/^Nuova scheda da zero$/i);
+if(b)b.click();
+});
+
+make(menu,"📄 Importa PDF / Word",()=>{
+const input=editor.querySelector('input[type="file"]');
+if(input){
+reveal(input);
+input.click();
+}else{
+alert("Apri Forge Smart Import.");
+}
+});
+
+make(menu,"📂 Bozze salvate",()=>{
+const h=[...editor.querySelectorAll("h3")]
+.find(x=>/bozze salvate/i.test(x.textContent));
+if(h)reveal(h);
+else alert("Nessuna bozza visibile.");
+},"f87-secondary");
+
+make(menu,"＋ Aggiungi giornata",()=>{
+const b=find(editor,/^\+ Aggiungi giornata$/i);
+if(b)b.click();
+},"f87-secondary");
+
+make(menu,"💾 Salva bozza",()=>{
+const b=[...editor.querySelectorAll("button")]
+.find(x=>!menu.contains(x)&&
+x.textContent.trim()==="Salva bozza");
+if(b)b.click();
+},"f87-secondary");
+
+make(menu,"✓ Pubblica e attiva scheda",()=>{
+const b=find(editor,/^Pubblica scheda interattiva$/i);
+if(b)b.click();
+});
+
+make(menu,"🗑 Svuota scheda",()=>{
+const b=find(editor,/^Nuova scheda da zero$/i);
+if(b)b.click();
+},"f87-danger");
+
+const summary=editor.querySelector("summary");
+if(summary)summary.after(menu);
+else editor.prepend(menu);
+}
+
+editor.querySelectorAll("details").forEach(d=>{
+const s=d.querySelector("summary");
+if(!s)return;
+
+if(/^(giorno|giornata)\s*\d/i.test(s.textContent)){
+if(!d.dataset.f87){
+d.dataset.f87="1";
+d.open=false;
+}
+}
+});
+
+editor.querySelectorAll("button").forEach(b=>{
+if(b.textContent.trim()==="Elimina giornata"){
+b.style.background="#301c20";
+b.style.color="#ffaaaa";
+b.style.border="1px solid #a95757";
+}
+});
+
+const advanced=[
+"Gruppo muscolare",
+"Variante",
+"Tempo di esecuzione",
+"Metodo di allenamento",
+"Progressione"
+];
+
+editor.querySelectorAll(".f17-row").forEach(row=>{
+if(row.dataset.f87compact)return;
+
+const labels=[...row.children].filter(el=>
+el.tagName==="LABEL"&&
+advanced.includes(el.textContent.trim())
+);
+
+if(!labels.length)return;
+
+row.dataset.f87compact="1";
+
+const details=document.createElement("details");
+details.className="f87-advanced";
+
+const summary=document.createElement("summary");
+summary.textContent="Opzioni avanzate";
+details.appendChild(summary);
+
+labels.forEach(label=>{
+const input=label.nextElementSibling;
+details.appendChild(label);
+if(input)details.appendChild(input);
+});
+
+row.appendChild(details);
+});
+}
+
+document.addEventListener("click",function(e){
+const b=e.target.closest("button");
+if(!b)return;
+
+if(/converti testo|converti in bozza/i.test(b.textContent)){
+const root=document.getElementById("forge17");
+if(root)prepare(root);
+}
+},true);
+
+let pending=false;
+
+function schedule(){
+if(pending)return;
+pending=true;
+requestAnimationFrame(()=>{
+pending=false;
+install();
+});
+}
+
+new MutationObserver(schedule).observe(
+document.body,{
+childList:true,
+subtree:true
+});
+
+install();
+
+console.log("FORGE V87 EASY BUILDER READY");
+})();
+</script>
