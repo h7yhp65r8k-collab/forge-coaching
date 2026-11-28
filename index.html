@@ -31229,3 +31229,405 @@ console.log('FORGE V82.4 SMART CALENDAR READY');
 
 })();
 </script>
+
+<style>
+#f825month{
+ display:grid;
+ grid-template-columns:repeat(7,minmax(0,1fr));
+ gap:4px;
+ margin:12px 0;
+}
+#f825month button{
+ min-width:0;
+ padding:10px 0!important;
+ border-radius:8px;
+ font-size:12px;
+}
+.f825gold{
+ background:linear-gradient(145deg,#f4d88a,#ad8030)!important;
+ color:#111!important;
+}
+.f825panel{
+ background:linear-gradient(145deg,#242119,#101010);
+ border:1px solid #98763c;
+ border-radius:16px;
+ padding:14px;
+ margin:12px 0;
+ color:white;
+}
+.f825stats{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:6px;
+}
+.f825stat{
+ padding:10px 4px;
+ background:#ffffff08;
+ border-radius:10px;
+ text-align:center;
+ font-size:12px;
+}
+.f825stat strong{
+ display:block;
+ color:#e4c575;
+ font-size:17px;
+ margin-top:5px;
+}
+.f825bar{
+ background:linear-gradient(0deg,#92702e,#f4d78b);
+ border-radius:4px 4px 0 0;
+ min-width:3px;
+}
+</style>
+
+<script>
+(function(){
+'use strict';
+
+if(window.FORGE_V825)return;
+window.FORGE_V825=true;
+
+function E(p,t,s,c){
+ const n=document.createElement(t);
+ if(s!==undefined)n.textContent=s;
+ if(c)n.className=c;
+ p.append(n);
+ return n;
+}
+
+function B(p,t,fn,c){
+ const b=E(p,'button',t,c);
+ b.type='button';
+ b.onclick=fn;
+ return b;
+}
+
+function iso(d){
+ return d.toISOString().slice(0,10);
+}
+
+function addDays(d,n){
+ const x=new Date(d+'T00:00:00Z');
+ x.setUTCDate(x.getUTCDate()+n);
+ return iso(x);
+}
+
+let monthly=false;
+
+if(typeof loadCalendar==='function'){
+
+ const original=loadCalendar;
+
+ loadCalendar=async function(...args){
+
+ const result=original.apply(this,args);
+
+ const days=document.getElementById('calendarDays');
+
+ if(days){
+
+ let panel=document.getElementById('f825calendar');
+
+ if(!panel){
+ panel=document.createElement('div');
+ panel.id='f825calendar';
+ days.before(panel);
+ }
+
+ panel.replaceChildren();
+
+ B(panel,monthly?'Vista settimana':'Vista mese',()=>{
+ monthly=!monthly;
+ loadCalendar();
+ },'f825gold');
+
+ days.style.setProperty(
+ 'display',monthly?'none':'grid','important'
+ );
+
+ if(monthly){
+
+ const current=new Date(
+ selectedDay+'T00:00:00Z'
+ );
+
+ const y=current.getUTCFullYear();
+ const m=current.getUTCMonth();
+
+ const first=new Date(Date.UTC(y,m,1));
+ const count=new Date(Date.UTC(y,m+1,0))
+ .getUTCDate();
+
+ E(panel,'h3',first.toLocaleDateString(
+ 'it-IT',{
+ month:'long',
+ year:'numeric',
+ timeZone:'UTC'
+ }));
+
+ function changeMonth(n){
+ selectedDay=iso(new Date(Date.UTC(y,m+n,1)));
+ calendarWeek=monday(selectedDay);
+ loadCalendar();
+ }
+
+ B(panel,'‹ Mese',()=>changeMonth(-1));
+ B(panel,'Mese ›',()=>changeMonth(1));
+
+ const grid=E(panel,'div');
+ grid.id='f825month';
+
+ ['L','M','M','G','V','S','D']
+ .forEach(x=>E(grid,'small',x));
+
+ const offset=(first.getUTCDay()+6)%7;
+
+ for(let i=0;i<offset;i++)E(grid,'span');
+
+ for(let i=1;i<=count;i++){
+
+ const d=iso(new Date(Date.UTC(y,m,i)));
+
+ const b=B(grid,String(i),()=>{
+ selectedDay=d;
+ calendarWeek=monday(d);
+ loadCalendar();
+ },d===selectedDay?'f825gold':'');
+
+ if(!calendarAdminOnly()){
+ const today=todayRome();
+ b.disabled=d<today||d>addDays(today,14);
+ }
+
+ }
+
+ }
+
+ }
+
+ return result;
+
+ };
+
+}
+
+/* CARDIO ANALYTICS */
+
+if(typeof window.forgeV73Cardio==='function'){
+
+ const originalCardio=window.forgeV73Cardio;
+
+ window.forgeV73Cardio=async function(
+ root,id,editable,...rest
+ ){
+
+ await originalCardio.call(
+ this,root,id,editable,...rest
+ );
+
+ if(!root.isConnected)return;
+
+ const old=root.querySelector('.f825analytics');
+ if(old)old.remove();
+
+ const panel=document.createElement('div');
+ panel.className='f825panel f825analytics';
+ root.prepend(panel);
+
+ let period='week';
+ let generation=0;
+
+ async function refresh(){
+
+ const request=++generation;
+
+ try{
+
+ const today=new Intl.DateTimeFormat(
+ 'sv-SE',{timeZone:'Europe/Rome'}
+ ).format(new Date());
+
+ const weekday=new Date(
+ today+'T00:00:00Z'
+ ).getUTCDay();
+
+ const week=addDays(today,-((weekday+6)%7));
+ const month=today.slice(0,7)+'-01';
+ const previous=addDays(week,-7);
+
+ const start=month<previous?month:previous;
+
+ let rows=[];
+
+ for(let i=0;;i+=500){
+
+ const {data,error}=await db
+ .from('forge_cardio_v73')
+ .select('id,activity_date,duration_minutes,activity_type')
+ .eq('client_id',id)
+ .gte('activity_date',start)
+ .lte('activity_date',today)
+ .order('activity_date')
+ .order('id')
+ .range(i,i+499);
+
+ if(error)throw error;
+
+ rows.push(...(data||[]));
+
+ if(!data||data.length<500)break;
+
+ }
+
+ if(request!==generation||!panel.isConnected)return;
+
+ function sum(a,b){
+ return rows.filter(r=>
+ r.activity_date>=a&&r.activity_date<=b
+ ).reduce((n,r)=>n+Number(r.duration_minutes||0),0);
+ }
+
+ function format(n){
+ return n>=60
+ ?Math.floor(n/60)+'h '+n%60+'m'
+ :n+' min';
+ }
+
+ panel.replaceChildren();
+
+ E(panel,'h3','FORGE CARDIO ANALYTICS');
+
+ const stats=E(panel,'div',undefined,'f825stats');
+
+ [
+ ['Oggi',sum(today,today)],
+ ['Settimana',sum(week,today)],
+ ['Mese',sum(month,today)]
+ ].forEach(([label,value])=>{
+ const box=E(stats,'div',label,'f825stat');
+ E(box,'strong',format(value));
+ });
+
+ const controls=E(panel,'div');
+ controls.style.cssText=
+ 'display:flex;gap:5px;margin:12px 0';
+
+ [
+ ['day','Giorno'],
+ ['week','Settimana'],
+ ['month','Mese']
+ ].forEach(([value,label])=>{
+
+ const b=B(controls,label,()=>{
+ period=value;
+ refresh();
+ },period===value?'f825gold':'');
+
+ b.style.flex='1';
+
+ });
+
+ let values=[];
+
+ if(period==='day'){
+
+ values=rows.filter(r=>
+ r.activity_date===today
+ ).map((r,i)=>[
+ String(i+1),
+ Number(r.duration_minutes||0)
+ ]);
+
+ }else{
+
+ const from=period==='week'?week:month;
+
+ const days=period==='week'?7:
+ new Date(Date.UTC(
+ Number(today.slice(0,4)),
+ Number(today.slice(5,7)),0
+ )).getUTCDate();
+
+ for(let i=0;i<days;i++){
+
+ const d=addDays(from,i);
+
+ values.push([
+ period==='week'
+ ?['L','M','M','G','V','S','D'][i]
+ :String(i+1),
+ sum(d,d)
+ ]);
+
+ }
+
+ }
+
+ E(panel,'small','Volume cardio · minuti');
+
+ const chart=E(panel,'div');
+
+ chart.style.cssText=
+ 'display:flex;align-items:end;gap:3px;'+
+ 'height:150px;margin:12px 0';
+
+ const max=Math.max(1,...values.map(v=>v[1]));
+
+ values.forEach(([label,n],i)=>{
+
+ const col=E(chart,'div');
+
+ col.style.cssText=
+ 'flex:1;min-width:0;text-align:center;'+
+ 'font-size:9px';
+
+ col.title=label+': '+n+' min';
+
+ const bar=E(col,'div',undefined,'f825bar');
+
+ bar.style.height=Math.max(1,n/max*120)+'px';
+
+ E(col,'small',
+ period==='month'&&i%5!==0?'':label
+ );
+
+ });
+
+ if(!values.length){
+ E(chart,'p','Nessuna attività registrata');
+ }
+
+ const current=sum(week,today);
+ const last=sum(previous,addDays(week,-1));
+
+ E(panel,'p',
+ 'Settimana precedente: '+format(last));
+
+ E(panel,'p',
+ 'Differenza: '+(current-last>0?'+':'')+
+ (current-last)+' min');
+
+ B(panel,'Aggiorna statistiche',refresh);
+
+ }catch(e){
+
+ if(request===generation){
+ panel.textContent=
+ 'Statistiche cardio: '+(e.message||String(e));
+ B(panel,'Riprova',refresh);
+ }
+
+ }
+
+ }
+
+ await refresh();
+
+ };
+
+}
+
+console.log('FORGE V82.5 READY');
+
+})();
+</script>
