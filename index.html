@@ -32054,3 +32054,51 @@ console.log('FORGE V83.1 PAYMENTS UI READY');
 })();
 </script>
 <!-- END FORGE V84.1 -->
+<!-- FORGE V84.2 SMART TRAINING BUILDER -->
+<style>
+#forge17 .f84tools{padding:12px;border:1px solid #b99551;border-radius:14px;background:#171719;margin:10px 0}
+#forge17 .f84quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#forge17 .f84quick button{padding:8px 2px;font-size:12px}
+#forge17 .f84advanced{margin:6px 0}
+#forge17 .f84summary{color:#e9c675;font-size:13px;padding:8px 0}
+#forge17 .f17-row .f17-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+#forge17 .f84results button{margin:3px 0;padding:8px;text-align:left}
+</style>
+<script>
+(()=>{
+if(window.forgeV842)return;window.forgeV842=true;
+const norm=s=>String(s||'').trim();
+const direct=(p,sel)=>Array.from(p.children).filter(n=>n.matches(sel));
+const btn=(p,t,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=fn;p.append(b);return b;};
+const find=(p,t)=>direct(p,'button').find(b=>norm(b.textContent)===t);
+function field(p,t){const l=direct(p,'label').find(n=>norm(n.textContent)===t);return l?.nextElementSibling;}
+function set(n,v){if(!n)return;n.value=v;n.dispatchEvent(new Event('input',{bubbles:true}));}
+function enhance(){
+const ed=window.forgeV71TrainingNodes?.editor;
+if(!ed?.isConnected||typeof role==='undefined'||role!=='admin')return;
+const add=find(ed,'+ Aggiungi giornata');if(!add)return;
+const body=direct(ed,'div').find(n=>n.querySelector(':scope > details > .f17-row'))||direct(ed,'div')[0];if(!body)return;
+let tools=ed.querySelector(':scope > .f84tools');
+if(!tools){tools=document.createElement('div');tools.className='f84tools';const h=document.createElement('strong');h.textContent='SMART SCHEDA • Creazione rapida';tools.append(h);const q=document.createElement('div');q.className='f84quick';tools.append(q);
+for(let n=1;n<=4;n++)btn(q,n+' giorni',()=>{const existing=direct(body,'details');if(existing.length>n){alert('Sono già presenti più giornate. Elimina manualmente quelle non necessarie.');return;}for(let i=existing.length;i<n;i++)add.click();direct(body,'details').forEach((d,i)=>{const f=field(d,'Nome giornata');if(!f)return;if(!f.value||/^Giorno \d+$/.test(f.value)){const name='Giorno '+String.fromCharCode(65+i);set(f,name);d.querySelector('summary').textContent=name;}});enhance();});
+const s=document.createElement('div');s.className='f84summary';tools.append(s);ed.insertBefore(tools,body);}
+let count=0,sets=0,min=0,max=0,known=0;
+for(const day of direct(body,'details')){
+for(const row of direct(day,'.f17-row')){
+const name=field(row,'Esercizio libero o da catalogo');const grid=row.querySelector('.f17-grid');if(!name||!grid)continue;
+if(!row.dataset.f842){row.dataset.f842='1';name.placeholder='Scrivi il nome dell’esercizio';const search=find(row,'Cerca nel catalogo');let timer;name.addEventListener('input',()=>{clearTimeout(timer);const term=name.value.trim();if(term.length>=3)timer=setTimeout(()=>{if(name.isConnected&&name.value.trim()===term&&!search?.disabled)search?.click();},500);});
+const results=name.nextElementSibling;if(results?.tagName==='DIV')results.classList.add('f84results');
+const advanced=document.createElement('details');advanced.className='f84advanced';const summary=document.createElement('summary');summary.textContent='Note, muscolo e tecniche avanzate';advanced.append(summary);
+for(const label of ['Gruppo muscolare','Variante','Tempo di esecuzione','Metodo di allenamento','Progressione','Istruzioni del coach']){const f=field(row,label);if(f){advanced.append(f.previousElementSibling,f);}}
+grid.after(advanced);
+}
+if(!name.value.trim())continue;count++;const s=Number(field(grid,'Serie')?.value);if(Number.isInteger(s)&&s>0)sets+=s;else continue;
+const r=norm(field(grid,'Ripetizioni')?.value).match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);const k=field(grid,'Carico kg')?.value;if(r&&k!==undefined&&k!==''&&Number(k)>=0&&Number(r[2]||r[1])>=Number(r[1])){min+=s*Number(r[1])*Number(k);max+=s*Number(r[2]||r[1])*Number(k);known++;}
+}}
+const text=direct(body,'details').length+' giornate • '+count+' esercizi • '+sets+' serie | '+(known?('Tonnellaggio previsto: '+min.toLocaleString('it-IT')+(max!==min?'–'+max.toLocaleString('it-IT'):'')+' kg'+(known<count?' (parziale)':'')):'Tonnellaggio: inserisci i carichi');const out=tools.querySelector('.f84summary');if(out.textContent!==text)out.textContent=text;
+}
+let pending=false;function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;try{enhance();}catch(e){console.warn('Forge V84.2',e);}});}
+new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});document.addEventListener('input',schedule);schedule();console.info('FORGE V84.2 SMART BUILDER READY');
+})();
+</script>
+<!-- END FORGE V84.2 -->
