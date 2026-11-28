@@ -32937,3 +32937,177 @@ html:root body #app #f29Cover {
 </style>
 
 <!-- FORGE BLACK TITANIUM 3D END -->
+<!-- FORGE V85 TRAINING + TITANIUM -->
+<style>
+html:root body #app #mainNav {
+ grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ gap:10px!important;
+}
+html:root body #app #mainNav button {
+ min-height:112px!important;
+ border:2px solid transparent!important;
+ border-radius:19px!important;
+ background:
+ linear-gradient(145deg,#34363b,#101114,#050506,#242424) padding-box,
+ linear-gradient(135deg,#fff1bd,#c69a42,#74501a,#ffe4a0) border-box!important;
+ color:white!important;
+ font-size:11px!important;
+ font-weight:800!important;
+ box-shadow:inset 0 2px 3px #ffffff40,
+ inset 0 -4px 6px #000,
+ 0 4px 0 #74501a,
+ 0 7px 14px #0009!important;
+ filter:none!important;
+}
+html:root body #app #mainNav button svg {
+ color:#e9c675!important;
+ width:34px!important;
+ height:34px!important;
+ filter:drop-shadow(0 2px 1px #74501a)!important;
+}
+html:root body #app #mainNav button span {
+ color:white!important;
+}
+html:root body #app #mainNav button:active {
+ transform:translateY(3px) scale(.97)!important;
+}
+#ftPanel.forge85-open:not([hidden]){
+ position:fixed!important;
+ inset:0!important;
+ z-index:100000!important;
+ overflow:auto!important;
+ background:#08090b!important;
+ padding:20px 14px 90px!important;
+}
+</style>
+
+<script>
+(function(){
+"use strict";
+
+if(window.FORGE_V85_READY)return;
+
+const c=window.forgeSupabase||
+window.supabaseClient;
+
+if(!c||typeof c.rpc!=="function"){
+ console.warn("FORGE V85: Supabase non disponibile");
+ return;
+}
+
+window.FORGE_V85_READY=true;
+
+const originalRpc=c.rpc.bind(c);
+
+c.rpc=function(name,...args){
+
+ const request=originalRpc(name,...args);
+
+ if(name!=="forge_v511_current"&&
+ name!=="forge_v511_start"){
+ return request;
+ }
+
+ return Promise.resolve(request).then(r=>{
+
+ if(r.error)return r;
+
+ if(name==="forge_v511_current"){
+
+ const rows=Array.isArray(r.data)?
+ r.data:r.data?[r.data]:[];
+
+ return {
+ ...r,
+ data:rows.filter(x=>x&&x.session_id)
+ };
+
+ }
+
+ if(name==="forge_v511_start"){
+
+ const value=Array.isArray(r.data)?
+ r.data[0]:r.data;
+
+ return {
+ ...r,
+ data:typeof value==="object"&&value?
+ value.session_id||value.id||value:value
+ };
+
+ }
+
+ return r;
+
+ });
+
+};
+
+const get=id=>document.getElementById(id);
+
+let opened=false;
+
+document.addEventListener("click",function(e){
+
+ const b=e.target.closest("button");
+ if(!b)return;
+
+ if(b.id==="ftClose"){
+ opened=false;
+ const panel=get("ftPanel");
+ if(panel){
+ panel.classList.remove("forge85-open");
+ panel.hidden=true;
+ }
+ return;
+ }
+
+ if(b.textContent.trim()==="Apri scheda e timer"||
+ b.id==="ftLaunch"){
+
+ const panel=get("ftPanel");
+
+ if(panel){
+ opened=true;
+ panel.classList.add("forge85-open");
+ document.body.append(panel);
+ panel.hidden=false;
+ }
+
+ }
+
+},true);
+
+function sync(){
+
+ const panel=get("ftPanel");
+ const app=get("app");
+
+ if(!panel||!app)return;
+
+ if(app.classList.contains("hidden")){
+ opened=false;
+ panel.hidden=true;
+ panel.classList.remove("forge85-open");
+ return;
+ }
+
+ if(opened){
+
+ if(panel.parentElement!==document.body){
+ document.body.append(panel);
+ }
+
+ if(panel.hidden)panel.hidden=false;
+
+ }
+
+}
+
+setInterval(sync,350);
+
+console.info("FORGE V85 TRAINING + TITANIUM READY");
+
+})();
+</script>
+<!-- END FORGE V85 -->
