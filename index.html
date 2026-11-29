@@ -392,6 +392,28 @@ async function forgeProgramData(c,id){
  for(const d of days){d.exercises=await read(c.from('forge_v4_workout_items').select('*').eq('workout_day_id',d.id).order('exercise_order'));}
  return {program,days};
 }
+
+async function forgeEditExisting(c,id,uid,refresh){
+ const admin=await c.rpc('is_forge_admin');if(admin.error||admin.data!==true)throw Error('Accesso riservato al coach.');
+ const d=await forgeProgramData(c,id);if(d.program.owner_id!==uid)throw Error('Programma non autorizzato.');
+ const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#08090b;color:white;overflow:auto;padding:16px 12px 80px';
+ const add=(p,t,v='')=>{const n=document.createElement(t);n.textContent=v;p.append(n);return n;};
+ const field=(p,label,value,type='text')=>{const l=add(p,'label',label);const n=add(l,type==='textarea'?'textarea':'input');if(type!=='textarea')n.type=type;n.value=value??'';if(type==='number')n.step='any';return n;};
+ const title=field(overlay,'Nome programma',d.program.title);const desc=field(overlay,'Descrizione',d.program.description,'textarea');
+ const changes=[];const dayChanges=[];
+ for(const day of d.days){const section=add(overlay,'details');section.open=true;add(section,'summary',day.title);const dayTitle=field(section,'Nome giornata',day.title);dayChanges.push(()=>({id:day.id,title:dayTitle.value.trim()}));
+ for(const x of day.exercises){const card=add(section,'div');card.className='item';add(card,'strong',x.exercise_name);const name=field(card,'Nome esercizio',x.exercise_name);const controls={};
+ for(const [key,label,type] of [['sets','Serie','number'],['repetitions','Ripetizioni','text'],['load_kg','Carico kg','number'],['rest_seconds','Recupero sec','number'],['rir','RIR','number'],['tempo','Tempo','text'],['training_method','Metodo','text'],['progression_rule','Progressione','text'],['instructions','Istruzioni','textarea'],['video_url','Video URL','text']])controls[key]=field(card,label,x[key],type);
+ const blocks=[];const plus=add(card,'button','+ Blocco stesso esercizio');plus.type='button';plus.onclick=()=>{const b=add(card,'div');b.className='item';const f={};for(const [k,l,v] of [['sets','Serie',1],['repetitions','Ripetizioni','10'],['load_kg','Carico kg',''],['rest_seconds','Recupero sec',controls.rest_seconds.value],['rir','RIR',controls.rir.value]])f[k]=field(b,l,v,k==='repetitions'?'text':'number');blocks.push(f);const rm=add(b,'button','Rimuovi blocco');rm.onclick=()=>{blocks.splice(blocks.indexOf(f),1);b.remove();};};
+ if(Array.isArray(x.set_plan)&&x.set_plan.length){plus.disabled=true;for(const k of ['sets','repetitions','load_kg','rest_seconds','rir'])controls[k].disabled=true;add(card,'p','Piano serie strutturato esistente: conservato senza modifiche.');}
+ const read=f=>{const o={};for(const [k,n] of Object.entries(f)){if(n.disabled)continue;o[k]=n.type==='number'?(n.value===''?null:Number(n.value)):n.value.trim();}if('sets'in o&&(!Number.isInteger(o.sets)||o.sets<1||o.sets>100||!o.repetitions))throw Error('Serie o ripetizioni non valide');if(o.rest_seconds!=null&&(!Number.isInteger(o.rest_seconds)||o.rest_seconds<0))throw Error('Recupero non valido');if(o.load_kg!=null&&o.load_kg<0||o.rir!=null&&(o.rir<0||o.rir>10))throw Error('Carico o RIR non valido');return o;};
+ changes.push(()=>({id:x.id,fields:{...read(controls),exercise_name:name.value.trim()},blocks:blocks.map(read)}));
+ }}
+ const save=add(overlay,'button','Salva modifiche sul programma assegnato');const close=add(overlay,'button','Chiudi senza salvare');close.className='secondary';close.onclick=()=>overlay.remove();
+ save.onclick=async()=>{save.disabled=true;close.disabled=true;try{const payload={title:title.value.trim(),description:desc.value,days:dayChanges.map(f=>f()),items:changes.map(f=>f())};if(!payload.title||payload.days.some(x=>!x.title)||payload.items.some(x=>!x.fields.exercise_name))throw Error('Compila i nomi.');const r=await c.rpc('forge_edit_existing_v89',{p_program_id:id,p_payload:payload});if(r.error)throw r.error;if(r.data!==true)throw Error('Salvataggio non confermato');overlay.remove();alert('Programma aggiornato. Il cliente vedrà le modifiche alla prossima apertura.');if(refresh)await refresh();}catch(e){alert(e.message||String(e));}finally{save.disabled=false;close.disabled=false;}};
+ document.body.append(overlay);
+}
+
 async function forgeRenameProgram(c,id,uid,title,refresh){
  const a=await c.rpc('is_forge_admin');if(a.error||a.data!==true)throw Error('Accesso riservato al coach.');
  const name=prompt('Nuovo nome della scheda',title);if(name===null||!name.trim()||name.trim()===title)return;
@@ -10652,7 +10674,7 @@ button("Crea programma",createProgram);
 button("Storico allenamenti",history);
 
 const r=await db.from("forge_v4_programs")
-.select("*").order("created_at",{ascending:false});
+.select("*").or(`client_id.eq.${uid},and(client_id.is.null,owner_id.eq.${uid})`).order("created_at",{ascending:false});
 
 if(r.error) throw r.error;
 
@@ -10672,6 +10694,7 @@ if(p.owner_id===uid){
 const admin=await rpc("is_forge_admin");
 if(admin===true){
 button("Visualizza scheda",async()=>{const d=await forgeProgramData(db,p.id);forgeReadOnlyProgram(d);},card);
+button("Modifica programma",()=>forgeEditExisting(db,p.id,uid,home),card);
 button("Rinomina scheda",()=>forgeRenameProgram(db,p.id,uid,p.title,home),card);
 button("Modifica durata e scadenza",()=>forgeEditProgramDatesFinal(db,p.id,uid,home),card);
 button("Assegna / Riassegna",async()=>{await forgeCopyProgram(db,p.id,uid,home);},card);
@@ -12971,10 +12994,11 @@ if(!data.length)
 E("p","Nessuna scheda disponibile.",programOutput);
 
 let lastGroup=null;
+let groupRoot=programOutput;
 if(accountRole==="admin")data.sort((a,b)=>Number(!!a.client_id&&a.client_id!==uid)-Number(!!b.client_id&&b.client_id!==uid));
 data.forEach(p=>{
-const groupName=(!p.client_id||p.client_id===uid)?"I miei allenamenti":"Allenamenti clienti";if(accountRole==="admin"&&groupName!==lastGroup){E("h3",groupName,programOutput);lastGroup=groupName;}
-const box=E("div",undefined,programOutput,"f17-row");
+const groupName=(!p.client_id||p.client_id===uid)?"I miei allenamenti":"Allenamenti clienti";if(accountRole==="admin"&&groupName!==lastGroup){groupRoot=group(programOutput,groupName);groupRoot.open=groupName==="I miei allenamenti";lastGroup=groupName;}
+const box=E("div",undefined,groupRoot,"f17-row");
 E("h3",p.title,box);
 
 if(p.description)E("p",p.description,box);
@@ -13013,6 +13037,7 @@ if(accountRole==="admin"){
 B(box,"Rinomina scheda",()=>forgeRenameProgram(c,p.id,uid,p.title,loadPrograms),"secondary");
 B(box,"Modifica durata e scadenza",()=>forgeEditProgramDatesFinal(c,p.id,uid,loadPrograms),"secondary");
 B(box,"Assegna / Riassegna",()=>forgeCopyProgram(c,p.id,uid,loadPrograms),"secondary");
+B(box,"Modifica programma",()=>forgeEditExisting(c,p.id,uid,loadPrograms),"secondary");
 B(box,"Modifica come nuova scheda",async()=>{
 const d=await rpc("forge_export_workout_v2",{
 p_program_id:p.id
@@ -25838,6 +25863,7 @@ async function mount(card,root){
 
   list.forEach(x=>{const box=row(r,x.title,[x.description,x.end_date?window.forgeV73Expiry(x.end_date):null,'Stato: '+({active:'Attiva',draft:'Bozza',archived:'Archiviata'}[x.status]||x.status)]);
    box.append(btn('Visualizza scheda',async()=>forgeReadOnlyProgram(await forgeProgramData(db,x.id)),'secondary'),
+   btn('Modifica programma',()=>forgeEditExisting(db,x.id,owner,async()=>{const p=await forgeProgramData(db,x.id);box.querySelector('strong').textContent=p.program.title;x.title=p.program.title;}),'secondary'),
    btn('Rinomina scheda',()=>forgeRenameProgram(db,x.id,owner,x.title,async()=>{const p=await forgeProgramData(db,x.id);box.querySelector('strong').textContent=p.program.title;x.title=p.program.title;}),'secondary'),
    btn('Assegna ad altro cliente',()=>forgeCopyProgram(db,x.id,owner),'secondary'),
    btn('Modifica durata e scadenza',()=>forgeEditProgramDatesFinal(db,x.id,owner,async saved=>{const old=x.end_date?window.forgeV73Expiry(x.end_date):null;const line=Array.from(box.querySelectorAll('p,div,span')).find(e=>e.children.length===0&&e.textContent===old);if(line)line.textContent=window.forgeV73Expiry(saved.end_date);else{const n=document.createElement('p');n.textContent=window.forgeV73Expiry(saved.end_date);box.append(n);}x.end_date=saved.end_date;x.duration_weeks=saved.duration_weeks;}),'secondary'),
