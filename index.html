@@ -408,6 +408,22 @@ async function forgeCopyProgram(c,id,uid,refresh){
  const close=document.createElement('button');close.textContent='Annulla';close.onclick=()=>overlay.remove();overlay.append(close);
  const save=document.createElement('button');save.textContent='Assegna copia (bozza)';overlay.append(save);save.onclick=async()=>{if(!select.value)return alert('Seleziona cliente.');if(!confirm('Assegnare una copia come bozza, conservando l’originale?'))return;save.disabled=true;try{await call('forge_copy_program_complete_v1',{p_program_id:id,p_client_id:select.value});overlay.remove();alert('Copia assegnata come bozza. Attivala quando desideri.');if(refresh)await refresh();}catch(e){alert(e.message||String(e));}finally{save.disabled=false;}};document.body.append(overlay);
 }
+
+async function forgeEditProgramDatesFinal(c,id,uid,refresh){
+ const a=await c.rpc('is_forge_admin');if(a.error||a.data!==true)throw Error('Accesso riservato al coach.');
+ const q=await c.from('forge_v4_programs').select('id,title,start_date,end_date,duration_weeks').eq('id',id).eq('owner_id',uid).single();if(q.error)throw q.error;
+ const p=q.data;
+ const start=prompt('Data inizio (AAAA-MM-GG)',p.start_date||todayRome());if(start===null)return;
+ const d=new Date(start+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==start)throw Error('Data non valida.');
+ const raw=prompt('Durata in settimane',String(p.duration_weeks||4));if(raw===null)return;
+ const w=Number(raw);if(!Number.isInteger(w)||w<1||w>104)throw Error('Durata non valida (1–104 settimane).');
+ d.setUTCDate(d.getUTCDate()+w*7-1);const end=d.toISOString().slice(0,10);
+ if(!confirm('Modificare solo le date di '+p.title+'? Scadenza: '+end))return;
+ const r=await c.from('forge_v4_programs').update({start_date:start,end_date:end,duration_weeks:w}).eq('id',id).eq('owner_id',uid).select('id,start_date,end_date,duration_weeks').single();if(r.error)throw r.error;
+ if(r.data.end_date!==end||r.data.start_date!==start||Number(r.data.duration_weeks)!==w)throw Error('Date salvate diverse da quelle richieste: verificare.');
+ if(refresh)await refresh(r.data);alert('Durata aggiornata: '+w+' settimane. Scadenza: '+end);
+}
+
 function forge74RenderNotes(parent,notes){
 const raw=String(notes||"");
 const re=/https?:\/\/[^\s<>]+/gi;
@@ -10655,6 +10671,7 @@ const admin=await rpc("is_forge_admin");
 if(admin===true){
 button("Visualizza scheda",async()=>{const d=await forgeProgramData(db,p.id);forgeReadOnlyProgram(d);},card);
 button("Rinomina scheda",()=>forgeRenameProgram(db,p.id,uid,p.title,home),card);
+button("Modifica durata e scadenza",()=>forgeEditProgramDatesFinal(db,p.id,uid,home),card);
 button("Assegna / Riassegna",async()=>{await forgeCopyProgram(db,p.id,uid,home);},card);
 button(p.status==="archived"?"Riattiva programma":"Archivia programma",async()=>{if(!confirm("Confermi il cambio di stato?"))return;await rpc(p.status==="archived"?"forge_training_v7_activate_program":"forge_training_v7_archive_program",{p_program_id:p.id});await home();},card);
 button("Elimina definitivamente",async()=>{if(!confirm("Eliminare definitivamente questa scheda?"))return;const result=await rpc("forge_delete_program_safe",{p_program_id:p.id});if(result!==true)throw Error("Eliminazione non confermata.");await home();},card);
@@ -12969,6 +12986,7 @@ d.program.description,true
 if(accountRole==="admin"){
 
 B(box,"Rinomina scheda",()=>forgeRenameProgram(c,p.id,uid,p.title,loadPrograms),"secondary");
+B(box,"Modifica durata e scadenza",()=>forgeEditProgramDatesFinal(c,p.id,uid,loadPrograms),"secondary");
 B(box,"Assegna / Riassegna",()=>forgeCopyProgram(c,p.id,uid,loadPrograms),"secondary");
 B(box,"Modifica come nuova scheda",async()=>{
 const d=await rpc("forge_export_workout_v2",{
@@ -25797,6 +25815,7 @@ async function mount(card,root){
    box.append(btn('Visualizza scheda',async()=>forgeReadOnlyProgram(await forgeProgramData(db,x.id)),'secondary'),
    btn('Rinomina scheda',()=>forgeRenameProgram(db,x.id,owner,x.title,async()=>{const p=await forgeProgramData(db,x.id);box.querySelector('strong').textContent=p.program.title;x.title=p.program.title;}),'secondary'),
    btn('Assegna ad altro cliente',()=>forgeCopyProgram(db,x.id,owner),'secondary'),
+   btn('Modifica durata e scadenza',()=>forgeEditProgramDatesFinal(db,x.id,owner,async saved=>{const old=x.end_date?window.forgeV73Expiry(x.end_date):null;const line=Array.from(box.querySelectorAll('p,div,span')).find(e=>e.children.length===0&&e.textContent===old);if(line)line.textContent=window.forgeV73Expiry(saved.end_date);else{const n=document.createElement('p');n.textContent=window.forgeV73Expiry(saved.end_date);box.append(n);}x.end_date=saved.end_date;x.duration_weeks=saved.duration_weeks;}),'secondary'),
    btn('Attiva programma',async()=>{if(!confirm('Attivare questa scheda?'))return;const ok=await result(db.rpc('forge_training_v7_activate_program',{p_program_id:x.id}));if(ok!==true)throw Error('Attivazione non confermata');alert('Scheda attivata. Riapri il dettaglio per aggiornare lo stato.');},'secondary'),
    btn('Elimina definitivamente',async()=>{if(!confirm('Eliminare scheda e relativo storico definitivamente?'))return;const ok=await result(db.rpc('forge_delete_program_safe',{p_program_id:x.id}));if(ok!==true)throw Error('Eliminazione non confermata');box.remove();},'secondary'));
   });
