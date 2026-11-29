@@ -377,6 +377,23 @@ grid-template-columns:1fr
 }
 </style>
 <script>
+function forgeReadOnlyProgram(d){
+ const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#08090b;color:white;overflow:auto;padding:18px';
+ const add=(parent,tag,t)=>{const e=document.createElement(tag);e.textContent=t;parent.append(e);return e;};
+ const close=add(overlay,'button','Chiudi scheda');close.onclick=()=>overlay.remove();
+ add(overlay,'h2',d.program?.title||'Scheda');add(overlay,'p',d.program?.description||'');
+ for(const day of d.days||[]){add(overlay,'h3',day.title||'Giornata');for(const x of day.exercises||[]){const card=add(overlay,'div','');card.className='item';add(card,'strong',x.exercise_name||'Esercizio');add(card,'p',`${x.sets??'—'} serie × ${x.repetitions??'—'} ripetizioni | Recupero ${x.rest_seconds??'—'} sec`);for(const k of ['variant','tempo','training_method','progression_rule','instructions'])if(x[k])add(card,'p',x[k]);}}
+ document.body.append(overlay);
+}
+async function forgeCopyProgram(c,id,uid){
+ const call=async(n,a)=>{const r=await c.rpc(n,a);if(r.error)throw r.error;return r.data;};
+ if(await call('is_forge_admin',{})!==true)throw Error('Accesso riservato al coach.');
+ const r=await c.from('profiles').select('*');if(r.error)throw r.error;
+ const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#08090b;color:white;overflow:auto;padding:18px';
+ const select=document.createElement('select');select.append(new Option('Seleziona cliente',''));for(const p of r.data||[]){const v=p.user_id||p.id;if(v&&v!==uid)select.append(new Option(p.full_name||p.name||p.email||v,v));}overlay.append(select);
+ const close=document.createElement('button');close.textContent='Annulla';close.onclick=()=>overlay.remove();overlay.append(close);
+ const save=document.createElement('button');save.textContent='Assegna copia';overlay.append(save);save.onclick=async()=>{if(!select.value)return alert('Seleziona cliente.');if(!confirm('Assegnare una copia conservando l’originale?'))return;save.disabled=true;try{const d=await call('forge_export_workout_v2',{p_program_id:id});const draft=await call('forge_save_workout_draft_v2',{p_title:d.program.title,p_content:d.days,p_client_id:select.value,p_source_type:'blank',p_description:d.program.description||null,p_filename:null,p_draft_id:null});await call('forge_publish_workout_draft_v2',{p_draft_id:draft,p_activate:true,p_duration_weeks:6});overlay.remove();alert('Scheda assegnata. Originale conservato.');}catch(e){alert(e.message||String(e));}finally{save.disabled=false;}};document.body.append(overlay);
+}
 function forge74RenderNotes(parent,notes){
 const raw=String(notes||"");
 const re=/https?:\/\/[^\s<>]+/gi;
@@ -10619,6 +10636,15 @@ card.innerHTML=`
 `;
 content.appendChild(card);
 button("Apri programma",()=>openProgram(p),card);
+if(p.owner_id===uid){
+const admin=await rpc("is_forge_admin");
+if(admin===true){
+button("Visualizza scheda",async()=>{const d=await rpc("forge_export_workout_v2",{p_program_id:p.id});forgeReadOnlyProgram(d);},card);
+button("Assegna / Riassegna",async()=>{await forgeCopyProgram(db,p.id,uid);},card);
+button(p.status==="archived"?"Riattiva programma":"Archivia programma",async()=>{if(!confirm("Confermi il cambio di stato?"))return;await rpc(p.status==="archived"?"forge_training_v7_activate_program":"forge_training_v7_archive_program",{p_program_id:p.id});await home();},card);
+button("Elimina definitivamente",async()=>{if(!confirm("Eliminare definitivamente questa scheda?"))return;const result=await rpc("forge_delete_program_safe",{p_program_id:p.id});if(result!==true)throw Error("Eliminazione non confermata.");await home();},card);
+}}
+
 }
 
 if(!r.data?.length){
@@ -12100,20 +12126,20 @@ font-weight:750;
 cursor:pointer;
 }
 
- .f17-row .f17-grid {display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-template-rows:auto 44px auto 44px!important;gap:5px!important;align-items:center!important;min-width:0!important;}
-.f17-row .f17-grid > label,.f17-row .f17-grid > input {display:block!important;position:static!important;min-width:0!important;max-width:100%!important;width:100%!important;margin:0!important;padding:0 2px!important;text-align:center!important;box-sizing:border-box!important;}
-.f17-row .f17-grid > label {font-size:11px!important;line-height:1.2!important;white-space:normal!important;overflow-wrap:normal!important;}
-.f17-row .f17-grid > input {height:44px!important;font-size:16px!important;}
-.f17-row .f17-grid > :nth-child(1) {grid-area:1/1/2/3!important;}
-.f17-row .f17-grid > :nth-child(2) {grid-area:2/1/3/3!important;}
-.f17-row .f17-grid > :nth-child(3) {grid-area:1/3/2/5!important;}
-.f17-row .f17-grid > :nth-child(4) {grid-area:2/3/3/5!important;}
-.f17-row .f17-grid > :nth-child(5) {grid-area:3/1/4/4!important;}
-.f17-row .f17-grid > :nth-child(6) {grid-area:4/1/5/4!important;}
-.f17-row .f17-grid > :nth-child(7) {grid-area:1/5/2/7!important;}
-.f17-row .f17-grid > :nth-child(8) {grid-area:2/5/3/7!important;}
-.f17-row .f17-grid > :nth-child(9) {grid-area:3/4/4/7!important;}
-.f17-row .f17-grid > :nth-child(10) {grid-area:4/4/5/7!important;}
+ #forge17 .f17-row .f17-grid {display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-template-rows:auto 44px auto 44px!important;grid-auto-flow:row!important;width:100%!important;max-width:100%!important;gap:5px!important;align-items:center!important;min-width:0!important;}
+#forge17 .f17-row .f17-grid > label,#forge17 .f17-row .f17-grid > input {display:block!important;position:static!important;min-width:0!important;max-width:100%!important;width:100%!important;margin:0!important;padding:0 2px!important;text-align:center!important;box-sizing:border-box!important;}
+#forge17 .f17-row .f17-grid > label {font-size:11px!important;line-height:1.2!important;white-space:normal!important;overflow-wrap:normal!important;}
+#forge17 .f17-row .f17-grid > input {height:44px!important;font-size:16px!important;}
+#forge17 .f17-row .f17-grid > :nth-child(1) {grid-area:1/1/2/3!important;}
+#forge17 .f17-row .f17-grid > :nth-child(2) {grid-area:2/1/3/3!important;}
+#forge17 .f17-row .f17-grid > :nth-child(3) {grid-area:1/3/2/5!important;}
+#forge17 .f17-row .f17-grid > :nth-child(4) {grid-area:2/3/3/5!important;}
+#forge17 .f17-row .f17-grid > :nth-child(5) {grid-area:3/1/4/4!important;}
+#forge17 .f17-row .f17-grid > :nth-child(6) {grid-area:4/1/5/4!important;}
+#forge17 .f17-row .f17-grid > :nth-child(7) {grid-area:1/5/2/7!important;}
+#forge17 .f17-row .f17-grid > :nth-child(8) {grid-area:2/5/3/7!important;}
+#forge17 .f17-row .f17-grid > :nth-child(9) {grid-area:3/4/4/7!important;}
+#forge17 .f17-row .f17-grid > :nth-child(10) {grid-area:4/4/5/7!important;}
 #forge17 .f17-row{
 border:1px solid #59492f;
 border-radius:12px;
@@ -12902,6 +12928,7 @@ draft:"Bozza",
 archived:"Archiviata"
 })[p.status]||"Programma",box);
 
+B(box,"Visualizza scheda",async()=>{const d=await rpc("forge_export_workout_v2",{p_program_id:p.id});forgeReadOnlyProgram(d);},"secondary");
 B(box,"Esporta PDF",async()=>{
 const d=await rpc("forge_export_workout_v2",{
 p_program_id:p.id
@@ -12926,9 +12953,9 @@ d.program.description,true
 
 if(accountRole==="admin"){
 
-if(!p.client_id||p.client_id===uid){
+{
 const assign=E("select",undefined,box);assign.append(...Array.from(target.options,o=>o.cloneNode(true)));assign.options[0].textContent="Seleziona cliente";
-B(box,"Assegna",async()=>{await account();if(!assign.value)throw Error("Seleziona un cliente.");if(!confirm("Assegnare una copia della scheda?"))return;const d=await rpc("forge_export_workout_v2",{p_program_id:p.id});const id=await rpc("forge_save_workout_draft_v2",{p_title:d.program.title,p_content:d.days,p_client_id:assign.value,p_source_type:"blank",p_description:d.program.description||null,p_filename:null,p_draft_id:null});await rpc("forge_publish_workout_draft_v2",{p_draft_id:id,p_activate:true,p_duration_weeks:6});alert("Scheda assegnata. Originale conservato.");await loadPrograms();});}
+B(box,"Assegna / Riassegna",async()=>{await account();if(!assign.value)throw Error("Seleziona un cliente.");if(!confirm("Assegnare una copia della scheda?"))return;const d=await rpc("forge_export_workout_v2",{p_program_id:p.id});const id=await rpc("forge_save_workout_draft_v2",{p_title:d.program.title,p_content:d.days,p_client_id:assign.value,p_source_type:"blank",p_description:d.program.description||null,p_filename:null,p_draft_id:null});await rpc("forge_publish_workout_draft_v2",{p_draft_id:id,p_activate:true,p_duration_weeks:6});alert("Scheda assegnata. Originale conservato.");await loadPrograms();});}
 B(box,"Modifica come nuova scheda",async()=>{
 const d=await rpc("forge_export_workout_v2",{
 p_program_id:p.id
@@ -32284,188 +32311,7 @@ border-radius:10px;
 </style>
 
 
-<!-- FORGE PROGRAM DELETE FIX -->
-<script>
-(function(){
 
-"use strict";
-
-if(window.forgeProgramDeleteFix)return;
-window.forgeProgramDeleteFix=true;
-
-function getClient(){
-
-const candidates=[
-typeof sb!=="undefined"?sb:null,
-typeof supabaseClient!=="undefined"?supabaseClient:null,
-typeof supabase!=="undefined"?supabase:null,
-window.forgeSupabase,
-window.sb,
-window.supabaseClient
-];
-
-return candidates.find(c=>
-c&&typeof c.rpc==="function"&&
-typeof c.from==="function"
-);
-
-}
-
-function normalize(t){
-return String(t||"").trim().toLowerCase();
-}
-
-function install(){
-
-document.querySelectorAll("button").forEach(archive=>{
-
-if(normalize(archive.textContent)!=="archivia programma")return;
-
-const card=archive.closest(".f17-row");
-
-if(!card)return;
-
-if(card.querySelector(".forge-delete-program"))return;
-
-const heading=card.querySelector("h3");
-
-if(!heading)return;
-
-const button=document.createElement("button");
-
-button.type="button";
-button.className="forge-delete-program f17-danger";
-button.textContent="🗑 Elimina definitivamente";
-
-button.style.cssText=
-"width:100%;margin:6px 0;padding:12px;"+
-"border:1px solid #a74444;"+
-"border-radius:12px;background:#401b20;"+
-"color:#ffb0b0;font-weight:700;";
-
-button.onclick=async function(){
-
-if(button.disabled)return;
-
-button.disabled=true;
-
-try{
-
-const c=getClient();
-
-if(!c)throw new Error("Supabase non collegato");
-
-const {data:admin,error:adminError}=
-await c.rpc("is_forge_admin");
-
-if(adminError)throw adminError;
-
-if(admin!==true)
-throw new Error("Accesso riservato all'amministratore");
-
-const {data:auth,error:authError}=
-await c.auth.getUser();
-
-if(authError)throw authError;
-
-if(!auth.user)
-throw new Error("Accedi nuovamente");
-
-const title=heading.textContent.trim();
-
-const {data:programs,error:queryError}=
-await c.from("forge_v4_programs")
-.select("id,title,owner_id")
-.eq("owner_id",auth.user.id)
-.eq("title",title);
-
-if(queryError)throw queryError;
-
-if(!programs||programs.length!==1)
-throw new Error(
-"Programma non identificabile in modo univoco. Nessuna scheda eliminata."
-);
-
-if(!confirm(
-"Eliminare definitivamente la scheda:\n\n"+
-title+
-"\n\nQuesta operazione è irreversibile."
-))return;
-
-button.textContent="Eliminazione in corso...";
-
-const {data:deleted,error:deleteError}=
-await c.rpc("forge_delete_program_safe",{
-p_program_id:programs[0].id
-});
-
-if(deleteError)throw deleteError;
-
-if(deleted!==true)
-throw new Error("Eliminazione non confermata");
-
-card.remove();
-
-alert("Programma eliminato correttamente");
-
-const refresh=Array.from(
-document.querySelectorAll("button")
-).find(b=>
-normalize(b.textContent)==="aggiorna programmi"
-);
-
-if(refresh)refresh.click();
-
-}catch(e){
-
-alert(e.message||"Impossibile eliminare il programma");
-
-}finally{
-
-button.disabled=false;
-button.textContent="🗑 Elimina definitivamente";
-
-}
-
-};
-
-archive.insertAdjacentElement("afterend",button);
-
-});
-
-}
-
-let queued=false;
-
-function schedule(){
-
-if(queued)return;
-
-queued=true;
-
-requestAnimationFrame(()=>{
-
-queued=false;
-install();
-
-});
-
-}
-
-const observer=new MutationObserver(schedule);
-
-observer.observe(document.body,{
-childList:true,
-subtree:true
-});
-
-schedule();
-
-console.info("FORGE PROGRAM DELETE FIX READY");
-
-})();
-</script>
-<!-- END FORGE PROGRAM DELETE FIX -->
 
 
 <!-- FORGE V85 TRAINING + TITANIUM -->
@@ -33139,171 +32985,7 @@ console.info(
 
 <style>body #ftPanel.forge85-open:not([hidden]){position:fixed!important;inset:0!important;z-index:100000!important;overflow:auto!important;background:#08090b!important;padding:20px 14px 90px!important;} #ftPanel[hidden]{display:none!important;}</style>
 
-<!-- FORGE V89 DELETE PROGRAM START -->
-<script>
-(()=>{
-"use strict";
 
-if(window.forgeV89DeleteReady)return;
-window.forgeV89DeleteReady=true;
-
-function client(){
-return [
-typeof db!=="undefined"?db:null,
-typeof sb!=="undefined"?sb:null,
-window.supabaseClient,
-window.sb
-].find(c=>c&&c.auth&&typeof c.rpc==="function");
-}
-
-async function install(){
-
-const panel=document.getElementById("ftPanel");
-const root=document.getElementById("ftContent");
-
-if(!panel||panel.hidden||!root)return;
-
-const c=client();
-if(!c)return;
-
-const cards=[...root.querySelectorAll(".ftCard")]
-.filter(card=>
-[...card.querySelectorAll("button")]
-.some(b=>b.textContent.trim()==="Apri programma")
-&&!card.querySelector(".forge89-delete")
-);
-
-if(!cards.length)return;
-
-const auth=await c.auth.getUser();
-const uid=auth.data?.user?.id;
-
-if(!uid||auth.error)return;
-
-const admin=await c.rpc("is_forge_admin");
-if(admin.error||admin.data!==true)return;
-
-for(const card of cards){
-
-if(!card.isConnected||
-card.querySelector(".forge89-delete"))continue;
-
-const title=card.querySelector("strong")
-?.textContent.trim();
-
-if(!title)continue;
-
-const b=document.createElement("button");
-
-b.type="button";
-b.className="forge89-delete";
-b.textContent="🗑 Elimina programma";
-
-b.style.cssText=
-"background:linear-gradient(145deg,#42191e,#241014)!important;"+
-"color:#ffb5b5!important;"+
-"border:1px solid #98464c!important;"+
-"border-radius:12px!important;"+
-"width:100%;padding:12px;margin-top:8px;";
-
-b.onclick=async()=>{
-
-if(b.disabled)return;
-b.disabled=true;
-
-try{
-
-const auth=await c.auth.getUser();
-
-if(auth.error||auth.data?.user?.id!==uid)
-throw Error("Accedi nuovamente.");
-
-const result=await c
-.from("forge_v4_programs")
-.select("id,title,owner_id")
-.eq("owner_id",uid)
-.eq("title",title);
-
-if(result.error)throw result.error;
-
-if(result.data?.length!==1)
-throw Error(
-"Programma non identificabile in modo univoco."
-);
-
-if(!confirm(
-"Eliminare definitivamente il programma "+
-title+"?"
-))return;
-
-b.textContent="Eliminazione in corso...";
-
-const deleted=await c.rpc(
-"forge_delete_program_safe",
-{p_program_id:result.data[0].id}
-);
-
-if(deleted.error)throw deleted.error;
-
-if(deleted.data!==true)
-throw Error("Eliminazione non confermata.");
-
-card.remove();
-
-alert("Programma eliminato.");
-
-}catch(e){
-
-alert(e.message||"Eliminazione non riuscita.");
-
-}finally{
-
-b.disabled=false;
-b.textContent="🗑 Elimina programma";
-
-}
-
-};
-
-card.appendChild(b);
-
-}
-
-}
-
-let busy=false;
-
-async function refresh(){
-
-if(busy)return;
-busy=true;
-
-try{
-await install();
-}catch(e){
-console.warn("Forge V89",e);
-}finally{
-busy=false;
-}
-
-}
-
-const observer=new MutationObserver(refresh);
-
-observer.observe(document.body,{
-childList:true,
-subtree:true,
-attributes:true,
-attributeFilter:["hidden"]
-});
-
-refresh();
-
-console.info("FORGE V89 DELETE READY");
-
-})();
-</script>
-<!-- FORGE V89 DELETE PROGRAM END -->
 
 <style id="forge-titanium-elite-home">
 html:root body #app #mainNav {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;align-items:stretch!important;perspective:none!important;}
@@ -33319,231 +33001,6 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 
 
-<!-- FORGE V90 ARCHIVE START -->
-<script>
-(()=>{
-"use strict";
 
-if(window.forgeV90ArchiveReady)return;
-window.forgeV90ArchiveReady=true;
-
-function client(){
-return [
-typeof db!=="undefined"?db:null,
-typeof sb!=="undefined"?sb:null,
-window.supabaseClient,
-window.sb
-].find(c=>c&&c.auth&&typeof c.rpc==="function");
-}
-
-let busy=false;
-
-async function install(){
-
-if(busy)return;
-
-const panel=document.getElementById("ftPanel");
-const root=document.getElementById("ftContent");
-
-if(!panel||panel.hidden||!root)return;
-
-const cards=[...root.querySelectorAll(".ftCard")]
-.filter(card=>
-[...card.querySelectorAll("button")]
-.some(b=>b.textContent.trim()==="Apri programma")
-&&!card.dataset.forge90Ready
-);
-
-if(!cards.length)return;
-
-const c=client();
-if(!c)return;
-
-busy=true;
-
-try{
-
-const auth=await c.auth.getUser();
-const uid=auth.data?.user?.id;
-
-if(auth.error||!uid)return;
-
-const admin=await c.rpc("is_forge_admin");
-if(admin.error||admin.data!==true)return;
-
-const result=await c
-.from("forge_v4_programs")
-.select("id,title,status,owner_id")
-.eq("owner_id",uid);
-
-if(result.error)throw result.error;
-
-for(const card of cards){
-
-if(!card.isConnected||
-card.dataset.forge90Ready)continue;
-
-const title=card.querySelector("strong")
-?.textContent.trim();
-
-const matches=(result.data||[])
-.filter(p=>p.title===title);
-
-if(matches.length!==1)continue;
-
-const p=matches[0];
-
-const b=document.createElement("button");
-b.type="button";
-b.className="forge90-archive";
-
-b.style.cssText=
-"width:100%;padding:12px;"+
-"margin-top:8px;border-radius:12px;"+
-"background:#191b20!important;"+
-"color:#d6b66c!important;"+
-"border:1px solid #88703d!important;";
-
-function render(status){
-
-p.status=status;
-
-const archived=status==="archived";
-
-b.textContent=archived
-?"↻ Riattiva programma"
-:"📦 Archivia programma";
-
-const label=card.querySelector("p");
-
-if(label)label.textContent=status;
-
-if(archived){
-
-let archive=root.querySelector(
-"#forge90Archived"
-);
-
-if(!archive){
-
-archive=document.createElement("details");
-archive.id="forge90Archived";
-
-const summary=document.createElement("summary");
-summary.textContent="📦 Programmi archiviati";
-summary.style.cssText=
-"padding:16px;color:#d6b66c;"+
-"font-weight:700;cursor:pointer;";
-
-archive.appendChild(summary);
-root.appendChild(archive);
-
-}
-
-archive.appendChild(card);
-
-}else{
-
-if(card.parentElement?.id==="forge90Archived"){
-
-const archive=card.parentElement;
-root.insertBefore(card,archive);
-
-if(!archive.querySelector(".ftCard"))
-archive.remove();
-
-}
-
-}
-
-}
-
-b.onclick=async()=>{
-
-if(b.disabled)return;
-
-const archived=p.status==="archived";
-
-if(!confirm(archived
-?"Riattivare questo programma?"
-:"Archiviare il programma conservando lo storico?"
-))return;
-
-b.disabled=true;
-
-try{
-
-const session=await c.auth.getUser();
-
-if(session.error||
-session.data?.user?.id!==uid)
-throw Error("Accedi nuovamente.");
-
-const response=await c.rpc(
-archived
-?"forge_training_v7_activate_program"
-:"forge_training_v7_archive_program",
-{p_program_id:p.id}
-);
-
-if(response.error)throw response.error;
-
-if(response.data!==true)
-throw Error("Operazione non confermata.");
-
-render(archived?"active":"archived");
-
-alert(archived
-?"Programma riattivato."
-:"Programma archiviato. Storico conservato."
-);
-
-}catch(e){
-
-alert(e.message||"Operazione non riuscita.");
-
-}finally{
-
-b.disabled=false;
-
-}
-
-};
-
-card.dataset.forge90Ready="1";
-card.appendChild(b);
-
-render(p.status);
-
-}
-
-}catch(e){
-
-console.warn("Forge V90",e);
-
-}finally{
-
-busy=false;
-
-}
-
-}
-
-const observer=new MutationObserver(install);
-
-observer.observe(document.body,{
-childList:true,
-subtree:true,
-attributes:true,
-attributeFilter:["hidden"]
-});
-
-install();
-
-console.info("FORGE V90 ARCHIVE READY");
-
-})();
-</script>
-<!-- FORGE V90 ARCHIVE END -->
 </body>
 </html>
