@@ -33033,5 +33033,22 @@ html:root body #app #mainNav button:active {transform:none!important;}
 
 
 
+<script id="forge-release-check">
+(()=>{
+ const version='2026.11.29.1';
+ const footer=document.querySelector('footer');
+ if(!footer)return;
+ const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
+ const banner=document.createElement('div');banner.hidden=true;banner.style.cssText='position:fixed;bottom:env(safe-area-inset-bottom,0px);left:10px;right:10px;z-index:99999;background:#191a1f;color:#fff;border:1px solid #e9c675;border-radius:12px;padding:12px;box-shadow:0 4px 20px #0008';
+ const text=document.createElement('div');text.textContent='Nuovo aggiornamento disponibile';
+ const btn=document.createElement('button');btn.type='button';btn.textContent='Aggiorna adesso';
+ const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='secondary';dismiss.textContent='Più tardi';dismiss.onclick=()=>{banner.hidden=true;};
+ banner.append(text,btn,dismiss);document.body.append(banner);
+ let latest=null,busy=false;
+ async function check(){if(busy||document.hidden)return;busy=true;try{const url=new URL('./version.json',location.href);url.searchParams.set('_',Date.now());const r=await fetch(url,{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(typeof data.version!=='string'||!/^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(data.version))return;latest=data.version;if(latest!==version){text.textContent='Nuovo aggiornamento disponibile: '+latest;banner.hidden=false;}else banner.hidden=true;}catch(e){console.debug('Forge: verifica versione non disponibile');}finally{busy=false;}}
+ btn.onclick=async()=>{if(!latest)return;if(!confirm('Aggiornare ora? Salva prima eventuali modifiche e termina gli allenamenti in corso.'))return;btn.disabled=true;try{if(navigator.serviceWorker){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update();}}catch(e){}finally{const url=new URL(location.href);url.searchParams.set('forge_version',latest);url.searchParams.set('_forge_reload',Date.now());location.replace(url.href);}};
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});window.addEventListener('pageshow',check);window.addEventListener('online',check);setInterval(check,120000);check();
+})();
+</script>
 </body>
 </html>
