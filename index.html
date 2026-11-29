@@ -33615,3 +33615,43 @@ console.info("FORGE V90 ARCHIVE READY");
   grid-area:4 / 4 / 5 / 7;
 }
 </style>
+
+<style id="forge-v92-layout">
+#forge17 .f17-row .f17-grid {
+display:grid!important;
+grid-template-columns:repeat(6,minmax(0,1fr))!important;
+grid-template-rows:24px 44px 24px 44px!important;
+gap:5px!important;
+align-items:center!important;
+}
+#forge17 .f17-row .f17-grid > label,
+#forge17 .f17-row .f17-grid > input {
+display:block!important;
+position:static!important;
+min-width:0!important;
+width:100%!important;
+margin:0!important;
+padding:0 2px!important;
+text-align:center!important;
+box-sizing:border-box!important;
+}
+#forge17 .f17-row .f17-grid > label {
+font-size:10px!important;
+line-height:12px!important;
+white-space:normal!important;
+}
+#forge17 .f17-row .f17-grid > input {
+height:44px!important;
+font-size:16px!important;
+}
+#forge17 .f17-row .f17-grid > :nth-child(1){grid-area:1/1/2/3!important}
+#forge17 .f17-row .f17-grid > :nth-child(2){grid-area:2/1/3/3!important}
+#forge17 .f17-row .f17-grid > :nth-child(3){grid-area:1/3/2/5!important}
+#forge17 .f17-row .f17-grid > :nth-child(4){grid-area:2/3/3/5!important}
+#forge17 .f17-row .f17-grid > :nth-child(7){grid-area:1/5/2/7!important}
+#forge17 .f17-row .f17-grid > :nth-child(8){grid-area:2/5/3/7!important}
+#forge17 .f17-row .f17-grid > :nth-child(5){grid-area:3/1/4/4!important}
+#forge17 .f17-row .f17-grid > :nth-child(6){grid-area:4/1/5/4!important}
+#forge17 .f17-row .f17-grid > :nth-child(9){grid-area:3/4/4/7!important}
+#forge17 .f17-row .f17-grid > :nth-child(10){grid-area:4/4/5/7!important}
+</style>
