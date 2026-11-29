@@ -10,8 +10,7 @@
 <meta name="theme-color" content="#08090b">
 <title>Forge Coaching Premium</title>
 
-<style>
-:root{
+<style>:root{
 --bg:#08090b;
 --panel:#191a1f;
 --gold:#e9c675;
@@ -278,9 +277,7 @@ padding:24px;
 font-size:12px
 }
 #sectionCard{scroll-margin-top:12px}
-
 /* FORGE CALENDAR - NUOVI STILI */
-
 .calendar-admin{
 border:1px solid #9b793d;
 background:linear-gradient(145deg,#282116,#151518);
@@ -377,6 +374,11 @@ grid-template-columns:1fr
 }
 </style>
 <script>
+function forgeClientMetricChart(root,list,kind){
+ const filters=el('div','','filters'), svg=svgNode('svg',{viewBox:'0 0 600 230',class:'chart',role:'img','aria-label':kind==='weight'?'Grafico peso':'Grafico idratazione'}), tip=el('p','','small');root.append(filters,svg,tip);
+ function draw(period){const points=groupMetric(list,kind,period);svg.replaceChildren();if(!points.length)return;const vals=points.map(p=>p.value),lo=kind==='water'?0:Math.min(...vals)-.5,hi=Math.max(...vals)+ (kind==='water'?100:.5),x=i=>points.length===1?300:55+i*500/(points.length-1),y=v=>190-(v-lo)/(hi-lo||1)*150;for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4;svg.append(svgNode('line',{x1:55,x2:555,y1:y(v),y2:y(v),stroke:'#48413a'}),svgNode('text',{x:48,y:y(v)+4,fill:'#aaa','text-anchor':'end','font-size':11},fmt(v,1)));}svg.append(svgNode('polyline',{points:points.map((p,i)=>x(i)+','+y(p.value)).join(' '),fill:'none',stroke:'#e9c675','stroke-width':3}));points.forEach((p,i)=>{const dot=svgNode('circle',{cx:x(i),cy:y(p.value),r:5,fill:'#e9c675'});dot.append(svgNode('title',{},p.key+' — '+fmt(p.value,2)));dot.onclick=()=>tip.textContent=p.key+' — '+fmt(p.value,2)+(kind==='weight'?' kg':' ml');svg.append(dot);});tip.textContent='Tocca un punto per il dettaglio. '+(kind==='water'?'Totale per periodo (ml).':'Media per periodo (kg).');}
+ for(const [p,t] of [['day','Giorni'],['week','Settimane'],['month','Mesi']])filters.append(button(t,()=>draw(p),'secondary'));draw('day');}
+
 function forgeReadOnlyProgram(d){
  const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#08090b;color:white;overflow:auto;padding:18px';
  const add=(parent,tag,t)=>{const e=document.createElement(tag);e.textContent=t;parent.append(e);return e;};
@@ -389,7 +391,7 @@ async function forgeProgramData(c,id){
  const read=async(q)=>{const r=await q;if(r.error)throw r.error;return r.data;};
  const program=await read(c.from('forge_v4_programs').select('*').eq('id',id).single());
  const days=await read(c.from('forge_v4_workout_days').select('*').eq('program_id',id).order('day_number'));
- for(const d of days){d.exercises=await read(c.from('forge_v4_workout_items').select('*').eq('workout_day_id',d.id).order('exercise_order'));}
+ const items=days.length?await read(c.from('forge_v4_workout_items').select('*').in('workout_day_id',days.map(d=>d.id)).is('archived_at',null).order('exercise_order')):[]; for(const d of days)d.exercises=items.filter(x=>x.workout_day_id===d.id);
  return {program,days};
 }
 
@@ -407,7 +409,7 @@ async function forgeEditExisting(c,id,uid,refresh){
  const blocks=[];const plus=add(card,'button','+ Blocco stesso esercizio');plus.type='button';plus.onclick=()=>{const b=add(card,'div');b.className='item';const f={};for(const [k,l,v] of [['sets','Serie',1],['repetitions','Ripetizioni','10'],['load_kg','Carico kg',''],['rest_seconds','Recupero sec',controls.rest_seconds.value],['rir','RIR',controls.rir.value]])f[k]=field(b,l,v,k==='repetitions'?'text':'number');blocks.push(f);const rm=add(b,'button','Rimuovi blocco');rm.onclick=()=>{blocks.splice(blocks.indexOf(f),1);b.remove();};};
  if(Array.isArray(x.set_plan)&&x.set_plan.length){plus.disabled=true;for(const k of ['sets','repetitions','load_kg','rest_seconds','rir'])controls[k].disabled=true;add(card,'p','Piano serie strutturato esistente: conservato senza modifiche.');}
  const read=f=>{const o={};for(const [k,n] of Object.entries(f)){if(n.disabled)continue;o[k]=n.type==='number'?(n.value===''?null:Number(n.value)):n.value.trim();}if('sets'in o&&(!Number.isInteger(o.sets)||o.sets<1||o.sets>100||!o.repetitions))throw Error('Serie o ripetizioni non valide');if(o.rest_seconds!=null&&(!Number.isInteger(o.rest_seconds)||o.rest_seconds<0))throw Error('Recupero non valido');if(o.load_kg!=null&&o.load_kg<0||o.rir!=null&&(o.rir<0||o.rir>10))throw Error('Carico o RIR non valido');return o;};
- changes.push(()=>({id:x.id,fields:{...read(controls),exercise_name:name.value.trim()},blocks:blocks.map(read)}));
+ const change=()=>({id:x.id,fields:{...read(controls),exercise_name:name.value.trim()},blocks:blocks.map(read)}); changes.push(change); const remove=add(card,'button','Elimina esercizio');remove.className='secondary';remove.onclick=async()=>{if(!confirm('Archiviare subito questo esercizio? Lo storico resta conservato.'))return;remove.disabled=true;try{const r=await c.rpc('forge_archive_workout_item_v1',{p_item_id:x.id});if(r.error)throw r.error;if(r.data!==true)throw Error('Archiviazione non confermata');changes.splice(changes.indexOf(change),1);card.remove();}catch(e){alert(e.message||String(e));remove.disabled=false;}};
  }}
  const save=add(overlay,'button','Salva modifiche sul programma assegnato');const close=add(overlay,'button','Chiudi senza salvare');close.className='secondary';close.onclick=()=>overlay.remove();
  save.onclick=async()=>{save.disabled=true;close.disabled=true;try{const payload={title:title.value.trim(),description:desc.value,days:dayChanges.map(f=>f()),items:changes.map(f=>f())};if(!payload.title||payload.days.some(x=>!x.title)||payload.items.some(x=>!x.fields.exercise_name))throw Error('Compila i nomi.');const r=await c.rpc('forge_edit_existing_v89',{p_program_id:id,p_payload:payload});if(r.error)throw r.error;if(r.data!==true)throw Error('Salvataggio non confermato');overlay.remove();alert('Programma aggiornato. Il cliente vedrà le modifiche alla prossima apertura.');if(refresh)await refresh();}catch(e){alert(e.message||String(e));}finally{save.disabled=false;close.disabled=false;}};
@@ -428,7 +430,7 @@ async function forgeCopyProgram(c,id,uid,refresh){
  const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#08090b;color:white;overflow:auto;padding:18px';
  const select=document.createElement('select');select.append(new Option('Seleziona cliente',''));for(const p of r.data||[]){if(p.id!==uid&&allowed.has(p.id))select.append(new Option(p.full_name||p.email||p.id,p.id));}overlay.append(select);
  const close=document.createElement('button');close.textContent='Annulla';close.onclick=()=>overlay.remove();overlay.append(close);
- const save=document.createElement('button');save.textContent='Assegna copia (bozza)';overlay.append(save);save.onclick=async()=>{if(!select.value)return alert('Seleziona cliente.');if(!confirm('Assegnare una copia come bozza, conservando l’originale?'))return;save.disabled=true;try{await call('forge_copy_program_complete_v1',{p_program_id:id,p_client_id:select.value});overlay.remove();alert('Copia assegnata come bozza. Attivala quando desideri.');if(refresh)await refresh();}catch(e){alert(e.message||String(e));}finally{save.disabled=false;}};document.body.append(overlay);
+ const save=document.createElement('button');save.textContent='Assegna e attiva copia';overlay.append(save);save.onclick=async()=>{if(!select.value)return alert('Seleziona cliente.');if(!confirm('Assegnare e attivare una copia, conservando l’originale?'))return;save.disabled=true;try{const copied=await call('forge_copy_program_complete_v1',{p_program_id:id,p_client_id:select.value});overlay.remove();try{if(typeof copied!=='string')throw Error('ID copia non valido');const ok=await call('forge_training_v7_activate_program',{p_program_id:copied});if(ok!==true)throw Error('Attivazione non confermata');alert('Copia assegnata e attivata.');}catch(e){alert('Copia creata come bozza. Attivazione non confermata: '+e.message);}if(refresh)await refresh();}catch(e){alert(e.message||String(e));}finally{save.disabled=false;}};document.body.append(overlay);
 }
 
 async function forgeEditProgramDatesFinal(c,id,uid,refresh){
@@ -564,7 +566,6 @@ Chiudi sezione
 <footer>FORGE COACHING • LA TUA EVOLUZIONE</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-
 <script>
 'use strict';
 
@@ -9694,8 +9695,7 @@ const root = document.createElement("section");
 root.id = "forge-training-v14";
 
 root.innerHTML = `
-<style>
-#forge-training-v14{
+<style>#forge-training-v14{
 background:#191a1f;
 border:1px solid #59492f;
 border-radius:16px;
@@ -10126,7 +10126,6 @@ busy=false;
 
 })();
 </script>
-   
 <script>
 (function(){
   const panels = [
@@ -10153,7 +10152,6 @@ busy=false;
   panels.forEach(panel => panel.remove());
 })();
 </script>
-
 <script>
 (function(){
 "use strict";
@@ -10207,7 +10205,6 @@ fixForgeLayout();
 
 })();
 </script>
-
 <script>
 (function(){
 "use strict";
@@ -10517,8 +10514,7 @@ const root=document.createElement("section");
 root.id="forgeTrainingLive";
 
 root.innerHTML=`
-<style>
-#forgeTrainingLive{
+<style>#forgeTrainingLive{
 color:#fff;font-family:inherit
 }
 #ftLaunch{
@@ -10678,6 +10674,7 @@ const r=await db.from("forge_v4_programs")
 
 if(r.error) throw r.error;
 
+const canManage=(r.data||[]).some(p=>p.owner_id===uid)?await rpc("is_forge_admin"):false;
 for(const p of r.data||[]){
 const card=document.createElement("div");
 card.className="ftCard";
@@ -10691,8 +10688,7 @@ card.innerHTML=`
 content.appendChild(card);
 button("Apri programma",()=>openProgram(p),card);
 if(p.owner_id===uid){
-const admin=await rpc("is_forge_admin");
-if(admin===true){
+if(canManage===true){
 button("Visualizza scheda",async()=>{const d=await forgeProgramData(db,p.id);forgeReadOnlyProgram(d);},card);
 button("Modifica programma",()=>forgeEditExisting(db,p.id,uid,home),card);
 button("Rinomina scheda",()=>forgeRenameProgram(db,p.id,uid,p.title,home),card);
@@ -10820,7 +10816,7 @@ value="90" placeholder="Recupero secondi">
 `;
 
 const r=await db.from("forge_v4_workout_items")
-.select("*").eq("workout_day_id",d.id)
+.select("*").eq("workout_day_id",d.id).is("archived_at",null)
 .order("exercise_order");
 
 if(r.error) throw r.error;
@@ -10855,7 +10851,7 @@ content.appendChild(card);
 async function openDay(dayId,programId,recover){
 
 const r=await db.from("forge_v4_workout_items")
-.select("*").eq("workout_day_id",dayId)
+.select("*").eq("workout_day_id",dayId).is("archived_at",null)
 .order("exercise_order");
 
 if(r.error) throw r.error;
@@ -11056,7 +11052,6 @@ $("ftPanel").hidden=true;
 
 })();
 </script>
-
 <script>
 /* FORGE PERFORMANCE REPORT V2 - FRONTEND */
 (function(){
@@ -11602,7 +11597,6 @@ enhance();
 
 })();
 </script>
-
 <script>
 (function(){
 "use strict";
@@ -11738,8 +11732,7 @@ sync();
 </script>
 
 <!-- FORGE TRAINING V16 CLEAN -->
-<style>
-#forge-v13,#forge-training-v14,#forgeMuscleVolume{
+<style>#forge-v13,#forge-training-v14,#forgeMuscleVolume{
   margin:12px 0!important;
 }
 .forge16-group{
@@ -11778,7 +11771,6 @@ sync();
   margin:12px 0;
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -12173,8 +12165,7 @@ update();
 <!-- END FORGE TRAINING V16 CLEAN -->
 
 <!-- FORGE TRAINING MASTER V17 -->
-<style>
-#forge16-history,#forge-v13,#forgeMuscleVolume{
+<style>#forge16-history,#forge-v13,#forgeMuscleVolume{
 display:none!important;
 }
 #forge17 details{
@@ -12189,7 +12180,6 @@ color:#e9c675;
 font-weight:750;
 cursor:pointer;
 }
-
  #forge17 .f17-row .f17-grid {display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-template-rows:auto 44px auto 44px!important;grid-auto-flow:row!important;width:100%!important;max-width:100%!important;gap:5px!important;align-items:center!important;min-width:0!important;}
 #forge17 .f17-row .f17-grid > label,#forge17 .f17-row .f17-grid > input {display:block!important;position:static!important;min-width:0!important;max-width:100%!important;width:100%!important;margin:0!important;padding:0 2px!important;text-align:center!important;box-sizing:border-box!important;}
 #forge17 .f17-row .f17-grid > label {font-size:11px!important;line-height:1.2!important;white-space:normal!important;overflow-wrap:normal!important;}
@@ -12226,7 +12216,6 @@ border-radius:8px;
 margin:6px 0 14px;
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -13524,13 +13513,11 @@ mount();
 
 <!-- FORGE TRAINING V18 CLEAN EXPERIENCE -->
 
-<style>
-#forge18-menu{
+<style>#forge18-menu{
 display:grid;
 gap:12px;
 margin:14px 0;
 }
-
 #forge18-menu > details{
 background:linear-gradient(145deg,#191a1f,#111216);
 border:1px solid #59492f;
@@ -13538,7 +13525,6 @@ border-radius:16px;
 padding:15px;
 margin:0;
 }
-
 #forge18-menu > details > summary{
 list-style:none;
 cursor:pointer;
@@ -13546,21 +13532,17 @@ color:#e9c675;
 font-weight:750;
 font-size:17px;
 }
-
 #forge18-menu > details > summary::-webkit-details-marker{
 display:none;
 }
-
 #forge18-menu > details > summary::after{
 content:"›";
 float:right;
 font-size:23px;
 }
-
 #forge18-menu > details[open] > summary::after{
 content:"⌄";
 }
-
 #forge18-menu .f18-subtitle{
 display:block;
 color:#a4a5ab;
@@ -13569,45 +13551,36 @@ font-weight:400;
 margin-top:6px;
 padding-right:15px;
 }
-
 #forge18-menu .f18-content{
 margin-top:15px;
 }
-
 #forge18-menu input[type="checkbox"]{
 accent-color:#e9c675;
 }
-
 #forge18-menu .f18-hidden{
 display:none!important;
 }
-
 #forge18-menu .f17-row{
 margin:10px 0;
 }
-
 #forge18-menu button{
 min-height:44px;
 }
-
 #forge18-menu details details{
 margin:10px 0;
 }
-
 #forge18-menu .f18-document{
 border:1px solid #59492f;
 border-radius:12px;
 padding:12px;
 margin:12px 0;
 }
-
 #forge18-menu .f18-description{
 color:#a4a5ab;
 font-size:13px;
 line-height:1.5;
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -14090,8 +14063,7 @@ schedule();
 <!-- END FORGE TRAINING V18 CLEAN EXPERIENCE -->
 
 <!-- FORGE TRAINING V19 COMPACT EXPERIENCE -->
-<style>
-#forge17 .f17-row {
+<style>#forge17 .f17-row {
   padding:12px!important;
   margin:8px 0!important;
   border-radius:12px!important;
@@ -14106,7 +14078,6 @@ schedule();
   margin:4px 0;
   font-size:16px;
 }
-
 #forge17 .f17-row button {
   padding:9px;
   font-size:12px;
@@ -14148,7 +14119,6 @@ schedule();
   font-size:11px;
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -14326,8 +14296,7 @@ schedule();
 <!-- END FORGE TRAINING V19 -->
 
 <!-- FORGE TRAINING V20 MOBILE EXPERIENCE -->
-<style>
-#forge18-menu{
+<style>#forge18-menu{
   width:100%;
   min-width:0;
 }
@@ -14342,7 +14311,6 @@ schedule();
   padding:10px!important;
   margin:8px 0!important;
 }
-
 #forge17 input,
 #forge17 select,
 #forge17 textarea{
@@ -14390,7 +14358,6 @@ schedule();
   }
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -14706,8 +14673,7 @@ console.info("Forge Training V20 caricato");
 <!-- END FORGE TRAINING V20 -->
 
 <!-- FORGE TRAINING V21 -->
-<style>
-#forge21-video video{
+<style>#forge21-video video{
  width:100%;
  border-radius:12px;
  background:#000;
@@ -14736,7 +14702,6 @@ console.info("Forge Training V20 caricato");
  color:#ffaaaa;
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -15424,16 +15389,13 @@ console.info("FORGE TRAINING V21 caricato");
 <!-- END FORGE TRAINING V21 -->
 <!-- FORGE TRAINING V22 PREMIUM INTERFACE -->
 
-<style>
-
-#forge18-menu{
+<style>#forge18-menu{
   display:grid!important;
   grid-template-columns:minmax(0,1fr);
   gap:10px!important;
   width:100%;
   margin:16px 0!important;
 }
-
 #forge18-menu > details{
   padding:0!important;
   margin:0!important;
@@ -15444,11 +15406,9 @@ console.info("FORGE TRAINING V21 caricato");
   border:1px solid #51432e!important;
   border-radius:15px!important;
 }
-
 #forge18-menu > details[open]{
   border-color:#b39455!important;
 }
-
 #forge18-menu > details > summary{
   position:relative;
   display:flex!important;
@@ -15466,11 +15426,9 @@ console.info("FORGE TRAINING V21 caricato");
   cursor:pointer;
   -webkit-tap-highlight-color:transparent;
 }
-
 #forge18-menu > details > summary::-webkit-details-marker{
   display:none!important;
 }
-
 #forge18-menu > details > summary::before{
   content:"";
   position:absolute;
@@ -15486,7 +15444,6 @@ console.info("FORGE TRAINING V21 caricato");
   background-size:24px;
   border:1px solid #685333;
 }
-
 #forge18-menu > details > summary::after{
   content:""!important;
   position:absolute;
@@ -15499,11 +15456,9 @@ console.info("FORGE TRAINING V21 caricato");
   transform:translateY(-70%) rotate(45deg);
   transition:transform .2s ease;
 }
-
 #forge18-menu > details[open] > summary::after{
   transform:translateY(-20%) rotate(225deg);
 }
-
 #forge18-menu .f18-subtitle{
   display:block!important;
   color:#a4a5ab!important;
@@ -15513,35 +15468,29 @@ console.info("FORGE TRAINING V21 caricato");
   margin:5px 0 0!important;
   padding:0!important;
 }
-
 #forge18-menu > details > .f18-content{
   margin:0!important;
   padding:13px!important;
   border-top:1px solid #3b3326;
   min-width:0;
 }
-
 #forge18-menu > details:not([open]) > .f18-content{
   display:none!important;
 }
-
 #forge18-menu .item{
   border-radius:12px!important;
   padding:12px!important;
   margin:9px 0!important;
   min-width:0;
 }
-
 #forge18-menu h3{
   font-size:16px!important;
   line-height:1.4;
 }
-
 #forge18-menu h4{
   font-size:14px!important;
   color:#e9c675;
 }
-
 #forge18-menu input,
 #forge18-menu select,
 #forge18-menu textarea{
@@ -15549,47 +15498,39 @@ console.info("FORGE TRAINING V21 caricato");
   min-width:0!important;
   font-size:16px!important;
 }
-
 #forge18-menu button{
   border-radius:10px!important;
   min-height:44px;
 }
-
 #forge18-menu video,
 #forge18-menu img,
 #forge18-menu canvas,
 #forge18-menu svg{
   max-width:100%;
 }
-
 #forge18-menu video{
   width:100%;
   border-radius:12px;
   background:#000;
 }
-
 #forge18-menu .stats{
   grid-template-columns:repeat(
     2,minmax(0,1fr)
   )!important;
   gap:8px!important;
 }
-
 #forge18-menu .stat{
   padding:11px!important;
   min-width:0;
 }
-
 #forge18-menu .stat strong{
   font-size:18px!important;
   overflow-wrap:anywhere;
 }
-
 #forge22-header{
   text-align:center;
   padding:16px 6px 8px;
 }
-
 #forge22-header strong{
   display:block;
   color:#e9c675;
@@ -15597,7 +15538,6 @@ console.info("FORGE TRAINING V21 caricato");
   font-weight:800;
   letter-spacing:2px;
 }
-
 #forge22-header span{
   display:block;
   color:#a4a5ab;
@@ -15606,37 +15546,28 @@ console.info("FORGE TRAINING V21 caricato");
   margin-top:8px;
   line-height:1.6;
 }
-
 #sectionCard.forge22-active{
   padding:12px!important;
 }
-
 #sectionCard.forge22-active > #sectionTitle,
 #sectionCard.forge22-active > #sectionText{
   display:none!important;
 }
-
 @media(max-width:380px){
-
   #forge18-menu > details > summary{
     padding-left:64px!important;
     font-size:15px!important;
   }
-
   #forge18-menu > details > summary::before{
     left:10px;
     width:40px;
     height:40px;
   }
-
   #forge18-menu > details > .f18-content{
     padding:9px!important;
   }
-
 }
-
 </style>
-
 <script>
 (function(){
 
@@ -15822,8 +15753,7 @@ console.info(
 <!-- END FORGE TRAINING V22 -->
 
 <!-- FORGE V23 -->
-<style>
-.f23-panel{
+<style>.f23-panel{
  background:linear-gradient(145deg,#211e18,#111216);
  border:1px solid #665331;
  border-radius:20px;
@@ -15902,7 +15832,6 @@ console.info(
  font-size:12px;
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -16451,8 +16380,7 @@ console.info("FORGE V23 ACTIVE");
 <!-- END FORGE V23 -->
 
 <!-- FORGE PROGRESS V24 -->
-<style>
-#fp24{--fg:#e9c675;color:#eee}
+<style>#fp24{--fg:#e9c675;color:#eee}
 #fp24 *{box-sizing:border-box}
 #fp24 .fp-panel{
  background:linear-gradient(145deg,#202025,#111216);
@@ -16596,7 +16524,6 @@ console.info("FORGE V23 ACTIVE");
  min-height:44px;
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -18072,8 +17999,7 @@ console.info("FORGE PROGRESS V24 ACTIVE");
 
 <!-- FORGE V27 HOME + STUDIO + NUTRITION -->
 
-<style>
-.f27-card{
+<style>.f27-card{
  background:linear-gradient(145deg,var(--panel),var(--bg));
  border:1px solid var(--line);
  border-radius:20px;
@@ -18201,7 +18127,6 @@ console.info("FORGE PROGRESS V24 ACTIVE");
  background:var(--bg);
 }
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -18960,8 +18885,7 @@ console.info(
 <!-- END FORGE V27 COMPLETE -->
 
 <!-- FORGE V29 HOME & PERSONAL ACCOUNT -->
-<style>
-header{
+<style>header{
  padding:12px 16px!important;
  background:#000!important;
 }
@@ -19119,7 +19043,6 @@ header img{
  line-height:1.5;
 }
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -19821,8 +19744,7 @@ console.info('FORGE V29 HOME & PERSONAL ACCOUNT ACTIVE');
 
 <!-- FORGE V30 CLIENT MANAGER & PRIVATE CHAT -->
 
-<style>
-.f30-panel{
+<style>.f30-panel{
  background:#141519;
  border:1px solid #59492f;
  border-radius:18px;
@@ -19930,7 +19852,6 @@ console.info('FORGE V29 HOME & PERSONAL ACCOUNT ACTIVE');
  gap:8px;
 }
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -20611,8 +20532,7 @@ console.info('FORGE V30 CLIENT MANAGER & CHAT ACTIVE');
 <!-- END FORGE V30 -->
 
 <!-- FORGE V31 PREMIUM CLIENTS & CHAT -->
-<style>
-#sectionCard.f31-screen{
+<style>#sectionCard.f31-screen{
  background:#0d0e11!important;
  border:1px solid #30291e!important;
  border-radius:22px!important;
@@ -20865,7 +20785,6 @@ console.info('FORGE V30 CLIENT MANAGER & CHAT ACTIVE');
  color:#111!important;
 }
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -21368,14 +21287,12 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
 <!-- END FORGE V31 -->
 
 <!-- FORGE V32 CLIENTS & CHAT PREMIUM -->
-<style>
-#sectionCard.f32-active{
+<style>#sectionCard.f32-active{
  background:#0c0d10!important;
  border:1px solid #30291d!important;
  border-radius:22px!important;
  padding:15px!important;
 }
-
 .f32-active #sectionTitle{
  color:#e9c675!important;
  font-size:25px!important;
@@ -21383,20 +21300,17 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  letter-spacing:1px;
  text-transform:uppercase;
 }
-
 .f32-active #sectionContent{
  display:flex;
  flex-direction:column;
  gap:12px!important;
 }
-
 .f32-active .stats{
  display:grid!important;
  grid-template-columns:repeat(4,minmax(0,1fr))!important;
  gap:6px!important;
  margin:8px 0!important;
 }
-
 .f32-active .stat{
  min-width:0!important;
  padding:10px 3px!important;
@@ -21405,20 +21319,17 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  background:#191a1f!important;
  border:1px solid #393124!important;
 }
-
 .f32-active .stat span{
  font-size:10px!important;
  display:block!important;
  line-height:1.2!important;
 }
-
 .f32-active .stat strong{
  display:block!important;
  font-size:24px!important;
  color:#e9c675!important;
  margin-top:5px!important;
 }
-
 .f32-active input[type="search"]{
  border-radius:14px!important;
  background:#191a1f!important;
@@ -21426,7 +21337,6 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  min-height:44px!important;
  font-size:14px!important;
 }
-
 .f32-active .f30-client{
  background:#17181c!important;
  border:1px solid #30291d!important;
@@ -21435,7 +21345,6 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  margin:6px 0!important;
  gap:10px!important;
 }
-
 .f32-active .f30-avatar{
  width:46px!important;
  height:46px!important;
@@ -21443,36 +21352,29 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  background:#302719!important;
  color:#e9c675!important;
 }
-
 .f32-active .f30-info strong{
  font-size:15px!important;
  color:#f5f5f5!important;
 }
-
 .f32-active .f30-info small{
  font-size:12px!important;
  color:#999ba3!important;
 }
-
 .f32-active .f30-client button{
  border-radius:12px!important;
  min-height:36px!important;
  padding:8px!important;
  font-size:12px!important;
 }
-
 .f32-chat .stats{
  grid-template-columns:repeat(2,minmax(0,1fr))!important;
 }
-
 .f32-chat .stat span{
  font-size:12px!important;
 }
-
 .f32-chat .f32-hide{
  display:none!important;
 }
-
 .f32-chat .f30-client{
  background:transparent!important;
  border:0!important;
@@ -21481,13 +21383,11 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  padding:13px 3px!important;
  margin:0!important;
 }
-
 .f32-chat .f30-client button{
  width:48px!important;
  background:#211e17!important;
  color:#e9c675!important;
 }
-
 .f32-back{
  display:flex!important;
  align-items:center;
@@ -21499,11 +21399,9 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  font-size:14px!important;
  width:auto!important;
 }
-
 .f32-active #closeSectionBtn{
  display:none!important;
 }
-
 .f32-conversation{
  position:fixed!important;
  inset:0!important;
@@ -21518,14 +21416,12 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  border-radius:0!important;
  overflow-y:auto!important;
 }
-
 .f32-conversation .f30-panel{
  background:transparent!important;
  border:0!important;
  padding:4px!important;
  margin:0!important;
 }
-
 .f32-conversation .f30-messages{
  height:calc(100dvh - 290px)!important;
  min-height:160px!important;
@@ -21533,25 +21429,21 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  border-radius:15px!important;
  padding:12px!important;
 }
-
 .f32-conversation .f30-bubble{
  border-radius:17px 17px 17px 4px!important;
  padding:11px 14px!important;
  font-size:14px!important;
  line-height:1.5!important;
 }
-
 .f32-conversation .f30-bubble.mine{
  background:linear-gradient(135deg,#e9c675,#bc944d)!important;
  color:#14110c!important;
  border-radius:17px 17px 4px 17px!important;
 }
-
 .f32-conversation .f30-compose{
  padding:10px 0!important;
  gap:8px!important;
 }
-
 .f32-conversation .f30-compose textarea{
  background:#202126!important;
  border:1px solid #393124!important;
@@ -21559,14 +21451,12 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  font-size:16px!important;
  color:white!important;
 }
-
 .f32-conversation .f30-compose button{
  background:#e9c675!important;
  color:#101010!important;
  border-radius:20px!important;
  font-weight:800!important;
 }
-
 .f32-preview{
  display:block;
  font-size:12px;
@@ -21576,13 +21466,11 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  white-space:nowrap;
  margin-top:5px;
 }
-
 .f32-time{
  font-size:10px;
  color:#bca36c;
  margin-top:4px;
 }
-
 .f32-unread{
  display:inline-block;
  background:#e9c675;
@@ -21592,13 +21480,10 @@ console.info('FORGE V31 PREMIUM REDESIGN ACTIVE');
  padding:3px 7px;
  margin-left:6px;
 }
-
 .f32-active .f30-panel h3{
  color:#e9c675!important;
 }
-
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -21941,8 +21826,7 @@ console.info(
 <!-- END FORGE V32 -->
 
 <!-- FORGE V39 PREMIUM INTERFACE -->
-<style>
-#app.f39-open > :not(#sectionCard){
+<style>#app.f39-open > :not(#sectionCard){
  display:none!important;
 }
 #sectionCard.f39-screen{
@@ -22155,7 +22039,6 @@ console.info(
  grid-template-columns:minmax(0,1fr) 60px;
 }
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -22658,7 +22541,7 @@ document.addEventListener('click',()=>{
 
 safeRefresh();
 
-setInterval(safeRefresh,700);
+setInterval(safeRefresh,2000);
 
 console.info(
  'FORGE V39 PREMIUM INTERFACE ACTIVE'
@@ -22669,8 +22552,7 @@ console.info(
 <!-- END FORGE V39 -->
 
 <!-- FORGE STUDIO V40 ULTIMATE -->
-<style>
-#fs40{
+<style>#fs40{
  --fs-accent:var(--gold);
  display:grid;
  gap:10px;
@@ -22911,7 +22793,6 @@ console.info(
  #fs40Canvas{display:none!important}
 }
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -24082,7 +23963,7 @@ document.addEventListener(
  ()=>setTimeout(safeRefresh,100)
 );
 
-setInterval(safeRefresh,900);
+setInterval(safeRefresh,2000);
 
 safeRefresh();
 
@@ -24096,8 +23977,7 @@ console.info(
 
 <!-- FORGE ACCESS CONTROL V50 START -->
 
-<style>
-.f50-panel{
+<style>.f50-panel{
  background:linear-gradient(145deg,#201c16,#111216);
  border:1px solid var(--line,#59492f);
  border-radius:16px;
@@ -24157,7 +24037,6 @@ console.info(
  padding:8px 0;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -24883,8 +24762,7 @@ console.info(
 
 <!-- FORGE ACCESS CONTROL V50 END -->
 <!-- FORGE ACCESS CONTROL V51 -->
-<style>
-#forgeV51{
+<style>#forgeV51{
 background:#15161a;
 border:1px solid #695632;
 border-radius:18px;
@@ -24946,7 +24824,6 @@ font-size:12px;
 color:#aaa;
 }
 </style>
-
 <script>
 (()=>{
 if(window.forgeV51Loaded)return;
@@ -25341,8 +25218,7 @@ console.log('FORGE ACCESS CONTROL V51 ACTIVE');
 </script>
 <!-- END FORGE ACCESS CONTROL V51 -->
 <!-- FORGE CLIENTS V52 DASHBOARD -->
-<style>
-#forgeV52{
+<style>#forgeV52{
 --fg:#e9c675;
 background:#101014;
 border:1px solid #695632;
@@ -25459,7 +25335,6 @@ background:linear-gradient(120deg,#f4dc95,#c49a48);
 color:#15110b;
 }
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -25962,6 +25837,7 @@ async function mount(card,root){
 
   if(!list?.length)return empty(r);
 
+  forgeClientMetricChart(r,list,'weight');
   row(r,'Ultimo peso',[
    list[0].weight_kg+' kg',
    date(list[0].recorded_at)
@@ -25984,6 +25860,7 @@ async function mount(card,root){
 
   if(!list?.length)return empty(r);
 
+  forgeClientMetricChart(r,list,'water');
   const days={};
 
   list.forEach(x=>{
@@ -26180,8 +26057,7 @@ console.log('FORGE CLIENTS V52 ACTIVE');
 <!-- END FORGE CLIENTS V52 -->
 
 <!-- FORGE ACCESS CONTROL V55.2 -->
-<style>
-#forgeV55Status{
+<style>#forgeV55Status{
  background:linear-gradient(145deg,#211c14,#111216);
  border:1px solid #806637;
  border-radius:16px;
@@ -26218,7 +26094,6 @@ console.log('FORGE CLIENTS V52 ACTIVE');
  color:#f18b8b;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -26469,8 +26344,7 @@ console.log('FORGE ACCESS CONTROL V55.2 ACTIVE');
 </script>
 <!-- END FORGE ACCESS CONTROL V55.2 -->
 <!-- FORGE CLIENTS V56 SMART DASHBOARD -->
-<style>
-#forgeV52{
+<style>#forgeV52{
  padding:12px!important;
  border-radius:16px!important;
  background:#101014!important;
@@ -26608,7 +26482,6 @@ console.log('FORGE ACCESS CONTROL V55.2 ACTIVE');
  margin:8px 0;
 }
 </style>
-
 <script>
 (()=>{
 'use strict';
@@ -27093,8 +26966,7 @@ console.log('FORGE CLIENTS V56 SMART DASHBOARD ACTIVE');
 <!-- END FORGE CLIENTS V56 -->
 
 <!-- FORGE CHECK V57 -->
-<style>
-.f57-panel{
+<style>.f57-panel{
  background:linear-gradient(145deg,#19191e,#101014);
  border:1px solid #59492f;
  border-radius:17px;
@@ -27163,7 +27035,6 @@ console.log('FORGE CLIENTS V56 SMART DASHBOARD ACTIVE');
  font-weight:700;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -27717,14 +27588,12 @@ console.log('FORGE CHECK V57 ACTIVE');
 <!-- END FORGE CHECK V57 -->
 
 <!-- FORGE MENU V58 -->
-<style>
-#mainNav button.f50-locked,
+<style>#mainNav button.f50-locked,
 #mainNav button[data-f58-hide="1"],
 #mainNav button.hidden {
  display:none!important;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -27786,7 +27655,7 @@ function refreshMenu(){
  });
 }
 
-setInterval(refreshMenu,500);
+setInterval(refreshMenu,1500);
 
 window.addEventListener('focus',refreshMenu);
 
@@ -27802,8 +27671,7 @@ console.log('FORGE MENU V58 ACTIVE');
 </script>
 <!-- END FORGE MENU V58 -->
 <!-- FORGE V61 NOTIFICATIONS -->
-<style>
-#forgeV61Bell{
+<style>#forgeV61Bell{
  position:fixed;
  top:14px;
  right:14px;
@@ -27854,7 +27722,6 @@ console.log('FORGE MENU V58 ACTIVE');
  color:#aaa;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -28072,8 +27939,7 @@ count().catch(console.warn);
 </script>
 <!-- END FORGE V61 NOTIFICATIONS -->
 <!-- FORGE MENU FIX V64 -->
-<style>
-#mainNav button[data-f64-visible="1"] {
+<style>#mainNav button[data-f64-visible="1"] {
  display:flex!important;
  align-items:center;
  justify-content:center;
@@ -28085,12 +27951,10 @@ count().catch(console.warn);
  min-height:62px;
  font-weight:750;
 }
-
 #mainNav button[data-f64-visible="0"] {
  display:none!important;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -28261,8 +28125,7 @@ console.log('FORGE MENU FIX V64 ACTIVE');
 <!-- END FORGE MENU FIX V64 -->
 
 <!-- FORGE PROGRESS V67 -->
-<style>
-.f67folder{
+<style>.f67folder{
  border:1px solid #756039;
  border-radius:14px;
  background:#151519;
@@ -28329,7 +28192,6 @@ console.log('FORGE MENU FIX V64 ACTIVE');
  background:rgba(0,0,0,.92);
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -28730,8 +28592,7 @@ console.log('FORGE PROGRESS V67 ACTIVE');
 <!-- END FORGE PROGRESS V67 -->
 
 <!-- FORGE PROGRESS V67.1 -->
-<style>
-.f671folder{
+<style>.f671folder{
  background:#151519;
  border:1px solid #9b793d;
  border-radius:15px;
@@ -28765,7 +28626,6 @@ console.log('FORGE PROGRESS V67 ACTIVE');
  padding:8px 3px;
 }
 </style>
-
 <script>
 (function(){
 
@@ -28897,8 +28757,7 @@ console.log('FORGE PROGRESS V67.1 ACTIVE');
 <!-- END FORGE PROGRESS V67.1 -->
 
 <!-- FORGE PROGRESS V67.2 -->
-<style>
-.f672folder{
+<style>.f672folder{
  background:linear-gradient(145deg,#201d17,#111216);
  border:1px solid #9b793d;
  border-radius:15px;
@@ -28975,7 +28834,6 @@ console.log('FORGE PROGRESS V67.1 ACTIVE');
  background:rgba(0,0,0,.95);
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -29465,8 +29323,7 @@ console.log(
 </script>
 <!-- END FORGE PROGRESS V67.2 -->
 <!-- FORGE CHECK V68 -->
-<style>
-#forgeV52 .v52tile.f68-hide,
+<style>#forgeV52 .v52tile.f68-hide,
 #forgeV52 .f68-hide{
  display:none!important;
 }
@@ -29530,7 +29387,6 @@ console.log(
  object-fit:contain;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -30109,9 +29965,7 @@ console.log('FORGE CHECK V68 ACTIVE');
 </script>
 <!-- END FORGE CHECK V68 -->
 <!-- FORGE NOTIFICATIONS V69 -->
-<style>
-
-#forgeV61Notifications .f69-delete{
+<style>#forgeV61Notifications .f69-delete{
  background:#2b191b!important;
  color:#f18b8b!important;
  border:1px solid #754747!important;
@@ -30119,28 +29973,23 @@ console.log('FORGE CHECK V68 ACTIVE');
  font-size:12px;
  padding:10px;
 }
-
 #forgeV61Notifications .f69-read{
  color:#75d69a;
  font-size:12px;
  font-weight:700;
  margin-top:8px;
 }
-
 #forgeV61Notifications .f69-actions{
  display:grid;
  grid-template-columns:1fr 1fr;
  gap:8px;
  margin:10px 0;
 }
-
 #forgeV61Notifications .f69-actions button{
  font-size:12px;
  margin:0;
 }
-
 </style>
-
 <script>
 (function(){
 
@@ -30473,7 +30322,7 @@ function install69(){
 
 install69();
 
-setInterval(install69,1000);
+setInterval(install69,2500);
 
 console.log(
  'FORGE NOTIFICATIONS V69 ACTIVE'
@@ -30521,11 +30370,10 @@ window.forgeV71Nutrition=async function(root,id,admin){
 };
 window.forgeV71TrainingPDF=function(root,id){const d=E('details',null,root);E('summary','Assegna PDF originale (solo consultazione)',d);const title=F(d,'Titolo');const duration=F(d,'Durata allenamento in settimane','number');duration.value=6;duration.min=1;duration.max=104;const file=F(d,'PDF','file');file.accept='application/pdf';B(d,'Carica e assegna PDF',async()=>{if(!title.value.trim())throw Error('Inserisci il titolo.');const f=file.files[0];const path=await upload('forge-training-pdf',id,f);try{await R(c.rpc('forge_v11_assign_pdf',{p_client_id:id,p_title:title.value.trim(),p_storage_path:path,p_original_filename:f.name,p_file_size_bytes:f.size,p_archive_previous:false,p_duration_weeks:window.forgeV73Weeks(duration.value)}));}catch(e){await c.storage.from('forge-training-pdf').remove([path]);throw e;}alert('PDF assegnato. Per allenamento interattivo usa Smart Import.');});};
 function mount(){const root=document.getElementById('sectionContent');const card=document.getElementById('sectionCard');if(!root||!card||card.classList.contains('hidden')||document.getElementById('sectionTitle')?.textContent.trim()!=='Forge Nutrition'||!user||root.querySelector('#forgeV71MyNutrition'))return;const box=E('div',null);box.id='forgeV71MyNutrition';root.prepend(box);const id=user.id;window.forgeV71Nutrition(box,id,false).catch(e=>{E('p',e.message,box);B(box,'Riprova',()=>{box.remove();mount();});});}
-setInterval(mount,800);
+setInterval(mount,2000);
 })();
 </script>
 <style>.f71box{border:1px solid #59492f;border-radius:12px;padding:12px;margin:10px 0}.f71box textarea,.f71box input{width:100%;box-sizing:border-box}.f71box button{margin:5px 0}.f71box summary{color:#e9c675;font-weight:700}</style>
-
 <script>
 (function(){
 const c=window.forgeSupabase;
@@ -30566,7 +30414,7 @@ function mountCardio(){
   try{await window.forgeV73Cardio(content,user.id,true);}catch(e){loaded=false;content.replaceChildren();E(content,'p',e.message||String(e));const retry=E(content,'button','Riprova');retry.type='button';retry.onclick=()=>{d.open=false;requestAnimationFrame(()=>{d.open=true;});};}
  });
 }
-setInterval(mountCardio,800);
+setInterval(mountCardio,2000);
 })();
 </script>
 <style>.f73card{border:1px solid #a48743;border-radius:14px;padding:14px;margin:12px 0}.f73card h3,.f73card label{color:#e9c675}.f73card label{display:block;margin-top:10px}.f73card input,.f73card select{width:100%;box-sizing:border-box}.f73grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.f73card button{margin:5px 0}.f73grid button{background:#202020;color:#e9c675;border:1px solid #a48743}.f73grid .f73selected{background:#d4af37;color:#111}#f73personal > summary::before{background-image:none!important;content:'♥'!important;color:#e9c675;display:grid;place-items:center;font-size:23px} .f73card .f73grid button{min-height:44px}</style>
@@ -30577,8 +30425,7 @@ setInterval(mountCardio,800);
 <!-- FORGE V78: Cardio integrato nel menu Training; dashboard coach e fix dieta V77 conservati. -->
 
 <!-- FORGE V79 ADD-ON -->
-<style>
-html[data-forge-studio40] #mainNav button[data-f64-visible="1"] {
+<style>html[data-forge-studio40] #mainNav button[data-f64-visible="1"] {
  background:linear-gradient(135deg,var(--gold),var(--gold))!important;
  border-color:var(--gold)!important;
 }
@@ -30769,8 +30616,7 @@ setInterval(()=>{
 <!-- FINE FORGE V79 ADD-ON -->
 
 <!-- FORGE V80 LUXURY THEME FIX -->
-<style>
-html[data-forge-studio40] body {
+<style>html[data-forge-studio40] body {
  background:var(--bg)!important;
  filter:none!important;
 }
@@ -30814,7 +30660,6 @@ html[data-forge-full80="1"] #app {
  color:#fff!important;
 }
 </style>
-
 <script>
 (function(){
 if(window.FORGE_V80)return;
@@ -30965,20 +30810,17 @@ setInterval(()=>{
 <!-- FINE FORGE V80 -->
 
 <!-- FORGE V80 STUDIO FIX -->
-<style>
-html[data-forge-studio40]
+<style>html[data-forge-studio40]
 [data-f64-visible="1"] {
   filter:none!important;
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
   text-shadow:none!important;
 }
-
 html[data-forge-studio40]
 [data-f64-visible="1"]:not(:active) {
   transform:none!important;
 }
-
 html[data-forge-studio40]
 [data-f64-visible="1"] {
   background:linear-gradient(
@@ -30993,7 +30835,6 @@ html[data-forge-studio40]
     0 4px 0 #0008,
     0 7px 12px #0005!important;
 }
-
 html[data-forge-luxury79="1"]
 #mainNav button[data-f64-visible="1"] {
   background:linear-gradient(
@@ -31002,7 +30843,6 @@ html[data-forge-luxury79="1"]
   color:#f4dc95!important;
   border-color:#c6a45c!important;
 }
-
 #fs40 .fs-choice,
 #fs40 .fs-preview {
   filter:none!important;
@@ -31012,8 +30852,7 @@ html[data-forge-luxury79="1"]
 </style>
 <!-- FINE FORGE V80 -->
 
-<style>
-#calendarDetails .f82-grid{
+<style>#calendarDetails .f82-grid{
  display:grid;
  grid-template-columns:repeat(3,minmax(0,1fr));
  gap:7px;
@@ -31076,7 +30915,6 @@ html[data-forge-luxury79="1"]
  padding:8px 1px!important;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -31382,9 +31220,7 @@ console.log('FORGE V82.4 SMART CALENDAR READY');
 
 })();
 </script>
-
-<style>
-#f825month{
+<style>#f825month{
  display:grid;
  grid-template-columns:repeat(7,minmax(0,1fr));
  gap:4px;
@@ -31432,7 +31268,6 @@ console.log('FORGE V82.4 SMART CALENDAR READY');
  min-width:3px;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -31784,9 +31619,7 @@ console.log('FORGE V82.5 READY');
 
 })();
 </script>
-
-<style>
-.f83payments{
+<style>.f83payments{
  background:linear-gradient(145deg,#29251c,#101010);
  border:1px solid #b18b42;
  border-radius:16px;
@@ -31825,7 +31658,6 @@ console.log('FORGE V82.5 READY');
  margin-top:12px;
 }
 </style>
-
 <script>
 (function(){
 'use strict';
@@ -32145,8 +31977,7 @@ console.log('FORGE V83.1 PAYMENTS UI READY');
 </script>
 
 <!-- FORGE V84.1 SMART TRAINING BUILDER -->
-<style>
-#forge17 .f17-row {
+<style>#forge17 .f17-row {
   padding:10px!important;
   margin:8px 0!important;
   border:1px solid #8d713e!important;
@@ -32171,8 +32002,6 @@ console.log('FORGE V83.1 PAYMENTS UI READY');
   padding:6px 10px!important;
   font-size:12px!important;
 }
-
-
 #forge17 .f17-row details {
   padding:5px!important;
   margin:5px 0!important;
@@ -32188,7 +32017,6 @@ console.log('FORGE V83.1 PAYMENTS UI READY');
 #forge17 .f17-row {
   font-size:13px!important;
 }
-
 </style>
 <script>
 (function(){
@@ -32197,13 +32025,11 @@ console.log('FORGE V83.1 PAYMENTS UI READY');
 </script>
 <!-- END FORGE V84.1 -->
 <!-- FORGE V84.2 SMART TRAINING BUILDER -->
-<style>
-#forge17 .f84tools{padding:12px;border:1px solid #b99551;border-radius:14px;background:#171719;margin:10px 0}
+<style>#forge17 .f84tools{padding:12px;border:1px solid #b99551;border-radius:14px;background:#171719;margin:10px 0}
 #forge17 .f84quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 #forge17 .f84quick button{padding:8px 2px;font-size:12px}
 #forge17 .f84advanced{margin:6px 0}
 #forge17 .f84summary{color:#e9c675;font-size:13px;padding:8px 0}
-
 #forge17 .f84results button{margin:3px 0;padding:8px;text-align:left}
 </style>
 <script>
@@ -32352,8 +32178,7 @@ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:tru
 
 })();
 </script>
-<style>
-.f87-menu{
+<style>.f87-menu{
 display:grid;
 grid-template-columns:1fr;
 gap:9px;
@@ -32397,8 +32222,7 @@ border-radius:10px;
 
 
 <!-- FORGE V85 TRAINING + TITANIUM -->
-<style>
-#ftPanel.forge85-open:not([hidden]){
+<style>#ftPanel.forge85-open:not([hidden]){
  position:fixed!important;
  inset:0!important;
  z-index:100000!important;
@@ -32407,7 +32231,6 @@ border-radius:10px;
  padding:20px 14px 90px!important;
 }
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -32540,11 +32363,9 @@ console.info("FORGE V85 TRAINING + TITANIUM READY");
 <!-- END FORGE V85 -->
 
 <!-- FORGE V88 TITANIUM TRAINING FIX -->
-<style id="forge-v88-titanium">
-#forgeNutritionV10 .forge-n10-macros{gap:6px!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+<style id="forge-v88-titanium">#forgeNutritionV10 .forge-n10-macros{gap:6px!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;}
 #forgeNutritionV10 .forge-n10-macros>div{padding:10px 5px!important;border:1px solid #514631!important;border-radius:12px!important;background:#191b20!important;min-width:0;}
 #forgeNutritionV10 input[type=search]{font-size:16px!important;border-radius:12px!important;}
-
 #forge17 .f17-row,
 #forgeTrainingLive .ftCard{
  background:linear-gradient(
@@ -32556,7 +32377,6 @@ console.info("FORGE V85 TRAINING + TITANIUM READY");
  box-shadow:0 4px 10px #0005!important;
  overflow-wrap:anywhere;
 }
-
 #forge17 input,
 #forge17 textarea,
 #forge17 select,
@@ -32568,18 +32388,15 @@ console.info("FORGE V85 TRAINING + TITANIUM READY");
  border-radius:10px!important;
  font-size:16px!important;
 }
-
 #forge17 summary{
  color:#edce88!important;
  font-weight:800!important;
  padding:12px 4px!important;
 }
-
 #forge17 button,
 #ftPanel button{
  border-radius:12px!important;
 }
-
 #ftClock{
  background:linear-gradient(
  145deg,#292b30,#08090b
@@ -32592,7 +32409,6 @@ console.info("FORGE V85 TRAINING + TITANIUM READY");
  font-variant-numeric:tabular-nums;
  box-shadow:inset 0 2px 8px #000!important;
 }
-
 #ftMessage:not(:empty){
  padding:12px;
  margin:8px 0;
@@ -32600,23 +32416,18 @@ console.info("FORGE V85 TRAINING + TITANIUM READY");
  border-radius:12px;
  overflow-wrap:anywhere;
 }
-
 #ftPanel[hidden]{
  display:none!important;
 }
-
 .ftSet{
  grid-template-columns:
  repeat(3,minmax(0,1fr)) auto!important;
 }
-
 .ftSet input{
  min-width:0!important;
  box-sizing:border-box!important;
 }
-
 </style>
-
 <script>
 (function(){
 "use strict";
@@ -33066,11 +32877,7 @@ console.info(
 <!-- FORGE V88 END -->
 
 <style>body #ftPanel.forge85-open:not([hidden]){position:fixed!important;inset:0!important;z-index:100000!important;overflow:auto!important;background:#08090b!important;padding:20px 14px 90px!important;} #ftPanel[hidden]{display:none!important;}</style>
-
-
-
-<style id="forge-titanium-elite-home">
-html:root body #app #mainNav {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;align-items:stretch!important;perspective:none!important;}
+<style id="forge-titanium-elite-home">html:root body #app #mainNav {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;align-items:stretch!important;perspective:none!important;}
 html:root body #app #mainNav button {box-sizing:border-box!important;position:relative!important;inset:auto!important;float:none!important;isolation:isolate!important;width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;min-height:96px!important;margin:0!important;padding:12px 5px!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:8px!important;overflow:hidden!important;border:1px solid #a68a50!important;border-radius:15px!important;background:linear-gradient(145deg,#292c31,#111317 65%,#1b1d22)!important;color:#f5f5f5!important;font-size:12px!important;font-weight:700!important;line-height:1.25!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:center!important;text-transform:none!important;text-shadow:none!important;box-shadow:inset 0 1px 0 #ffffff20,0 3px 8px #0006!important;transform:none!important;filter:none!important;animation:none!important;}
 html:root body #app #mainNav button:not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]) {display:flex!important;}
 html:root body #app #mainNav button:is([hidden],.hidden,.f50-locked,[data-f58-hide="1"],[data-f64-visible="0"]) {display:none!important;}
@@ -33081,12 +32888,9 @@ html:root body #app #mainNav button span {position:static!important;display:bloc
 html:root body #app #mainNav button:active {transform:none!important;}
 @media(max-width:359px){html:root body #app #mainNav{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
 </style>
-
-
-
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.29.3';
+ const version='2026.11.29.5';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33095,7 +32899,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
  const btn=document.createElement('button');btn.type='button';btn.textContent='Aggiorna adesso';
  const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='secondary';dismiss.textContent='Più tardi';dismiss.onclick=()=>{dismissed=latest;banner.hidden=true;};
  banner.append(text,btn,dismiss);document.body.append(banner);
- let latest=null,busy=false,dismissed=null;
+ let latest=null,busy=false,dismissed=new URL(location.href).searchParams.get('forge_version');
  async function check(){if(busy||document.hidden)return;busy=true;try{const url=new URL('./version.json',location.href);url.searchParams.set('_',Date.now());const r=await fetch(url,{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(typeof data.version!=='string'||!/^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(data.version))return;latest=data.version;if(latest.split('.').map(Number).some((n,i,a)=>n>Number(version.split('.')[i])&&a.slice(0,i).every((v,j)=>v===Number(version.split('.')[j])))&&latest!==dismissed){text.textContent='Nuovo aggiornamento disponibile: '+latest;banner.hidden=false;}else banner.hidden=true;}catch(e){console.debug('Forge: verifica versione non disponibile');}finally{busy=false;}}
  btn.onclick=async()=>{if(!latest)return;if(!confirm('Aggiornare ora? Salva prima eventuali modifiche e termina gli allenamenti in corso.'))return;btn.disabled=true;try{if(navigator.serviceWorker){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update();}}catch(e){}finally{const url=new URL(location.href);url.searchParams.set('forge_version',latest);url.searchParams.set('_forge_reload',Date.now());location.replace(url.href);}};
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});window.addEventListener('pageshow',check);window.addEventListener('online',check);setInterval(check,120000);check();
