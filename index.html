@@ -33535,3 +33535,230 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 </body>
 </html>
+
+<!-- FORGE V90 ARCHIVE START -->
+<script>
+(()=>{
+"use strict";
+
+if(window.forgeV90ArchiveReady)return;
+window.forgeV90ArchiveReady=true;
+
+function client(){
+return [
+typeof db!=="undefined"?db:null,
+typeof sb!=="undefined"?sb:null,
+window.supabaseClient,
+window.sb
+].find(c=>c&&c.auth&&typeof c.rpc==="function");
+}
+
+let busy=false;
+
+async function install(){
+
+if(busy)return;
+
+const panel=document.getElementById("ftPanel");
+const root=document.getElementById("ftContent");
+
+if(!panel||panel.hidden||!root)return;
+
+const cards=[...root.querySelectorAll(".ftCard")]
+.filter(card=>
+[...card.querySelectorAll("button")]
+.some(b=>b.textContent.trim()==="Apri programma")
+&&!card.dataset.forge90Ready
+);
+
+if(!cards.length)return;
+
+const c=client();
+if(!c)return;
+
+busy=true;
+
+try{
+
+const auth=await c.auth.getUser();
+const uid=auth.data?.user?.id;
+
+if(auth.error||!uid)return;
+
+const admin=await c.rpc("is_forge_admin");
+if(admin.error||admin.data!==true)return;
+
+const result=await c
+.from("forge_v4_programs")
+.select("id,title,status,owner_id")
+.eq("owner_id",uid);
+
+if(result.error)throw result.error;
+
+for(const card of cards){
+
+if(!card.isConnected||
+card.dataset.forge90Ready)continue;
+
+const title=card.querySelector("strong")
+?.textContent.trim();
+
+const matches=(result.data||[])
+.filter(p=>p.title===title);
+
+if(matches.length!==1)continue;
+
+const p=matches[0];
+
+const b=document.createElement("button");
+b.type="button";
+b.className="forge90-archive";
+
+b.style.cssText=
+"width:100%;padding:12px;"+
+"margin-top:8px;border-radius:12px;"+
+"background:#191b20!important;"+
+"color:#d6b66c!important;"+
+"border:1px solid #88703d!important;";
+
+function render(status){
+
+p.status=status;
+
+const archived=status==="archived";
+
+b.textContent=archived
+?"↻ Riattiva programma"
+:"📦 Archivia programma";
+
+const label=card.querySelector("p");
+
+if(label)label.textContent=status;
+
+if(archived){
+
+let archive=root.querySelector(
+"#forge90Archived"
+);
+
+if(!archive){
+
+archive=document.createElement("details");
+archive.id="forge90Archived";
+
+const summary=document.createElement("summary");
+summary.textContent="📦 Programmi archiviati";
+summary.style.cssText=
+"padding:16px;color:#d6b66c;"+
+"font-weight:700;cursor:pointer;";
+
+archive.appendChild(summary);
+root.appendChild(archive);
+
+}
+
+archive.appendChild(card);
+
+}else{
+
+if(card.parentElement?.id==="forge90Archived"){
+
+const archive=card.parentElement;
+root.insertBefore(card,archive);
+
+if(!archive.querySelector(".ftCard"))
+archive.remove();
+
+}
+
+}
+
+}
+
+b.onclick=async()=>{
+
+if(b.disabled)return;
+
+const archived=p.status==="archived";
+
+if(!confirm(archived
+?"Riattivare questo programma?"
+:"Archiviare il programma conservando lo storico?"
+))return;
+
+b.disabled=true;
+
+try{
+
+const session=await c.auth.getUser();
+
+if(session.error||
+session.data?.user?.id!==uid)
+throw Error("Accedi nuovamente.");
+
+const response=await c.rpc(
+archived
+?"forge_training_v7_activate_program"
+:"forge_training_v7_archive_program",
+{p_program_id:p.id}
+);
+
+if(response.error)throw response.error;
+
+if(response.data!==true)
+throw Error("Operazione non confermata.");
+
+render(archived?"active":"archived");
+
+alert(archived
+?"Programma riattivato."
+:"Programma archiviato. Storico conservato."
+);
+
+}catch(e){
+
+alert(e.message||"Operazione non riuscita.");
+
+}finally{
+
+b.disabled=false;
+
+}
+
+};
+
+card.dataset.forge90Ready="1";
+card.appendChild(b);
+
+render(p.status);
+
+}
+
+}catch(e){
+
+console.warn("Forge V90",e);
+
+}finally{
+
+busy=false;
+
+}
+
+}
+
+const observer=new MutationObserver(install);
+
+observer.observe(document.body,{
+childList:true,
+subtree:true,
+attributes:true,
+attributeFilter:["hidden"]
+});
+
+install();
+
+console.info("FORGE V90 ARCHIVE READY");
+
+})();
+</script>
+<!-- FORGE V90 ARCHIVE END -->
