@@ -434,6 +434,7 @@ if(remaining.trim()){const p=document.createElement("p");p.textContent=remaining
 for(const u of [...new Set(valid)]){const a=document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener noreferrer";a.textContent="▶ Video esercizio";a.style.cssText="display:block;margin:8px 0;color:#d6b45e";parent.append(a);}
 }
 </script>
+<style>#forge17 .forge-direct-steppers{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}#forge17 .forge-direct-steppers button{min-width:0;width:100%;padding:10px 2px;font-size:12px;margin:0;white-space:nowrap}</style>
 </head>
 
 <body>
@@ -12459,13 +12460,29 @@ Number(rep)*Number(x.load_kg||0))+" kg":
 "Tonnellaggio effettivo calcolato durante l'allenamento";
 }
 
-field(grid,"Serie","number",x.sets,v=>{
+const setsControl=field(grid,"Serie","number",x.sets,v=>{
 x.sets=v;updateTotal();
 });
-
-field(grid,"Ripetizioni","text",x.repetitions,v=>{
+setsControl.min="1";setsControl.step="1";
+const repsControl=field(grid,"Ripetizioni","text",x.repetitions,v=>{
 x.repetitions=v;updateTotal();
 });
+const steppers=E("div",undefined,row,"forge-direct-steppers");
+grid.after(steppers);
+function stepControl(label,control,delta){
+ B(steppers,label,()=>{
+ const raw=control.value.trim();
+ const m=raw.match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+ if(!m && raw){control.focus();return;}
+ const n=Math.max(1,Number(m?.[1]||1)+delta);
+ control.value=m?.[2]?n+"-"+Math.max(n,Number(m[2])+delta):String(n);
+ control.dispatchEvent(new Event("input",{bubbles:true}));
+ },"secondary");
+}
+stepControl("− Serie",setsControl,-1);
+stepControl("+ Serie",setsControl,1);
+stepControl("− Rip.",repsControl,-1);
+stepControl("+ Rip.",repsControl,1);
 
 field(grid,"Carico kg","number",x.load_kg,v=>{
 x.load_kg=v;updateTotal();
@@ -32181,7 +32198,7 @@ if(!row.dataset.f842){row.dataset.f842='1';name.placeholder='Scrivi il nome dell
 const results=name.nextElementSibling;if(results?.tagName==='DIV')results.classList.add('f84results');
 const advanced=document.createElement('details');advanced.className='f84advanced';const summary=document.createElement('summary');summary.textContent='Note, muscolo e tecniche avanzate';advanced.append(summary);
 for(const label of ['Gruppo muscolare','Variante','Tempo di esecuzione','Metodo di allenamento','Progressione','Istruzioni del coach']){const f=field(row,label);if(f){advanced.append(f.previousElementSibling,f);}}
-grid.after(advanced);
+(row.querySelector(".forge-direct-steppers")||grid).after(advanced);
 }
 if(!name.value.trim())continue;count++;const s=Number(field(grid,'Serie')?.value);if(Number.isInteger(s)&&s>0)sets+=s;else continue;
 const r=norm(field(grid,'Ripetizioni')?.value).match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);const k=field(grid,'Carico kg')?.value;if(r&&k!==undefined&&k!==''&&Number(k)>=0&&Number(r[2]||r[1])>=Number(r[1])){min+=s*Number(r[1])*Number(k);max+=s*Number(r[2]||r[1])*Number(k);known++;}
@@ -33035,17 +33052,17 @@ html:root body #app #mainNav button:active {transform:none!important;}
 
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.29.1';
+ const version='2026.11.29.2';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
  const banner=document.createElement('div');banner.hidden=true;banner.style.cssText='position:fixed;bottom:env(safe-area-inset-bottom,0px);left:10px;right:10px;z-index:99999;background:#191a1f;color:#fff;border:1px solid #e9c675;border-radius:12px;padding:12px;box-shadow:0 4px 20px #0008';
  const text=document.createElement('div');text.textContent='Nuovo aggiornamento disponibile';
  const btn=document.createElement('button');btn.type='button';btn.textContent='Aggiorna adesso';
- const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='secondary';dismiss.textContent='Più tardi';dismiss.onclick=()=>{banner.hidden=true;};
+ const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='secondary';dismiss.textContent='Più tardi';dismiss.onclick=()=>{dismissed=latest;banner.hidden=true;};
  banner.append(text,btn,dismiss);document.body.append(banner);
- let latest=null,busy=false;
- async function check(){if(busy||document.hidden)return;busy=true;try{const url=new URL('./version.json',location.href);url.searchParams.set('_',Date.now());const r=await fetch(url,{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(typeof data.version!=='string'||!/^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(data.version))return;latest=data.version;if(latest!==version){text.textContent='Nuovo aggiornamento disponibile: '+latest;banner.hidden=false;}else banner.hidden=true;}catch(e){console.debug('Forge: verifica versione non disponibile');}finally{busy=false;}}
+ let latest=null,busy=false,dismissed=null;
+ async function check(){if(busy||document.hidden)return;busy=true;try{const url=new URL('./version.json',location.href);url.searchParams.set('_',Date.now());const r=await fetch(url,{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(typeof data.version!=='string'||!/^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(data.version))return;latest=data.version;if(latest.split('.').map(Number).some((n,i,a)=>n>Number(version.split('.')[i])&&a.slice(0,i).every((v,j)=>v===Number(version.split('.')[j])))&&latest!==dismissed){text.textContent='Nuovo aggiornamento disponibile: '+latest;banner.hidden=false;}else banner.hidden=true;}catch(e){console.debug('Forge: verifica versione non disponibile');}finally{busy=false;}}
  btn.onclick=async()=>{if(!latest)return;if(!confirm('Aggiornare ora? Salva prima eventuali modifiche e termina gli allenamenti in corso.'))return;btn.disabled=true;try{if(navigator.serviceWorker){const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update();}}catch(e){}finally{const url=new URL(location.href);url.searchParams.set('forge_version',latest);url.searchParams.set('_forge_reload',Date.now());location.replace(url.href);}};
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});window.addEventListener('pageshow',check);window.addEventListener('online',check);setInterval(check,120000);check();
 })();
