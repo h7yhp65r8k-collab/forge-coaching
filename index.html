@@ -12456,16 +12456,12 @@ exercises:[blank()]
 renderEditor();
 });
 
-B(editor,"Svuota e crea nuova scheda",async()=>{
-if(days.length&&!confirm("Iniziare una nuova bozza?"))
+B(editor,"Nuovo foglio bianco",async()=>{
+if((quickText.value.trim()||days.some(d=>d.exercises.some(x=>String(x.exercise_name||"").trim())))&&!confirm("Iniziare una nuova bozza?"))
 return;
 
-const model=await rpc(
-"forge_blank_workout_template_v2",{
-p_days:1,p_rows:1
-});
-
-days=Array.isArray(model?.days)?model.days:[{title:"Giorno 1",exercises:[blank()]}];
+days=[{title:"Giorno 1",exercises:[blank()]}];
+quickText.value="";target.value="";
 draftId=null;
 source="blank";
 filename=null;
@@ -12473,6 +12469,7 @@ linkedDocument=null;
 title.value="Nuova scheda";
 description.value="";
 renderEditor();
+quick.open=true;quickText.focus();
 });
 
 async function saveDraft(){
@@ -12492,6 +12489,7 @@ return draftId;
 }
 
 B(editor,"Salva bozza",async()=>{
+if(!prepareText())return;
 await saveDraft();
 alert("Bozza salvata.");
 await loadDrafts();
@@ -12501,6 +12499,7 @@ async function publishSimple(person){
 await account(); if(accountRole!=="admin")throw Error("Accesso riservato al coach.");
 if(person&&!target.value)throw Error("Seleziona un cliente.");
 if(!person)target.value="";
+if(!prepareText())return;
 if(!confirm(person?"Assegnare la scheda al cliente?":"Salvare nei miei allenamenti?"))return;
 const id=await saveDraft();
 
@@ -12735,9 +12734,8 @@ pdfReader.GlobalWorkerOptions.workerSrc=
 return pdfReader;
 }
 
-async function readImport(){
+async function readImport(file=fileInput.files[0]){
 extracted.value="";
-const file=fileInput.files[0];
 if(!file)throw Error("Seleziona un documento da File, iCloud Drive o altra posizione disponibile.");
 if(file.size>20971520)throw Error("Massimo 20 MB.");
 if(/\.txt$/i.test(file.name)){extracted.value=await file.text();filename=file.name;return;}
@@ -12777,12 +12775,12 @@ extracted.value=text;
 filename=file.name;
 }
 
-function convertImport(){
+function convertImport(skipConfirm=false){
 if(!extracted.value.trim())
 throw Error("Inserisci o importa il testo.");
 
-if(days.length&&!confirm("Sostituire la bozza aperta?"))
-return;
+if(!skipConfirm&&days.some(d=>d.exercises.some(x=>String(x.exercise_name||"").trim()))&&!confirm("Sostituire la bozza aperta?"))
+return false;
 
 const result=[];
 let day={title:"Giorno 1",exercises:[]};
@@ -12832,17 +12830,22 @@ linkedDocument=null;
 renderEditor();
 
 alert("Bozza importata. Verifica esercizi, serie e carichi prima di pubblicare."+(unmatched.length?" Righe da verificare: "+unmatched.length:""));
+return true;
 }
 B(importBox,"Importa e converti automaticamente",async()=>{await readImport();convertImport();});
 B(importBox,"Leggi documento (anteprima)",readImport,"secondary");
 B(importBox,"Converti testo verificato",convertImport,"secondary");
 const quickText=E("textarea");quickText.rows=9;quickText.placeholder="Giorno 1\nPanca piana 4x8\nChest press 3x12";quickText.style.cssText="background:white;color:#111";
 const quick=group(editor,"Foglio bianco • scrivi o incolla");quick.open=true;quick.append(quickText);
-B(quick,"Trasforma in scheda digitale",()=>{extracted.value=quickText.value;convertImport();source="blank";filename=null;});
-editor.insertBefore(quick,editorBody);
+B(quick,"Trasforma in scheda multimediale",()=>{extracted.value=quickText.value;if(convertImport()){source="blank";filename=null;quickText.value="";}});
+editor.insertBefore(quick,title.previousElementSibling);
+function openEditorDirect(){const outer=document.getElementById("f18-editor");if(outer)outer.open=true;editor.open=true;quick.open=true;editor.scrollIntoView({block:"start"});}
+function prepareText(){if(!quickText.value.trim())return true;extracted.value=quickText.value;if(!convertImport())return false;source="blank";filename=null;quickText.value="";return true;}
+const resetButton=Array.from(editor.children).find(n=>n.tagName==="BUTTON"&&n.textContent==="Nuovo foglio bianco");if(resetButton)editor.insertBefore(resetButton,quick);
 const pdfDirect=E("div");pdfDirect.hidden=true;const pdfTitle=field(pdfDirect,"Titolo PDF","text","",()=>{});const pdfTarget=E("select",undefined,pdfDirect);const pdfWeeks=field(pdfDirect,"Durata in settimane","number",6,()=>{});const pdfFile=E("input",undefined,pdfDirect);pdfFile.type="file";pdfFile.accept="application/pdf,.pdf";
 pdfFile.onchange=()=>{if(pdfFile.files[0])pdfTitle.value=pdfFile.files[0].name.replace(/\.pdf$/i,"");};
 async function pdfSave(person){await account();if(accountRole!=="admin")throw Error("Accesso riservato al coach.");const id=person?pdfTarget.value:uid;if(!id)throw Error("Seleziona un cliente.");const f=pdfFile.files[0];if(!f||f.size>20971520||await f.slice(0,5).text()!=="%PDF-")throw Error("Seleziona un PDF valido (max 20 MB).");const w=Number(pdfWeeks.value);if(!Number.isInteger(w)||w<1||w>104||!pdfTitle.value.trim())throw Error("Controlla titolo e durata.");const path=id+"/"+crypto.randomUUID()+".pdf";const up=await c.storage.from("forge-training-pdf").upload(path,f,{contentType:"application/pdf",upsert:false});if(up.error)throw up.error;try{await rpc("forge_v11_assign_pdf",{p_client_id:id,p_title:pdfTitle.value.trim(),p_storage_path:path,p_original_filename:f.name,p_file_size_bytes:f.size,p_archive_previous:false,p_duration_weeks:w});}catch(e){await c.storage.from("forge-training-pdf").remove([path]);throw e;}alert("PDF salvato.");pdfFile.value="";}
+B(pdfDirect,"Trasforma in scheda multimediale",async()=>{await account();if(accountRole!=="admin")throw Error("Accesso riservato al coach.");await readImport(pdfFile.files[0]);if(convertImport()){title.value=pdfTitle.value||"Scheda PDF";target.value=pdfTarget.value;quickText.value="";openEditorDirect();}});
 B(pdfDirect,"Salva PDF nei miei allenamenti",()=>pdfSave(false));B(pdfDirect,"Assegna PDF al cliente selezionato",()=>pdfSave(true));
 importBox.insertBefore(pdfDirect,importBox.children[1]);
 const advancedImport=group(importBox,"Conversione digitale facoltativa");for(const node of Array.from(importBox.children)){if(node!==pdfDirect&&node!==advancedImport&&node.tagName!=="SUMMARY")advancedImport.append(node);}
@@ -12931,9 +12934,9 @@ target.value=p.client_id||"";
 draftId=null;
 source="blank";
 linkedDocument=null;
-editor.open=true;
+quickText.value="";
 renderEditor();
-editor.scrollIntoView({behavior:"smooth"});
+openEditorDirect();
 },"secondary");
 
 B(box,"Attiva programma",async()=>{
@@ -12944,6 +12947,7 @@ p_program_id:p.id
 await loadPrograms();
 },"secondary");
 
+const del=B(box,"Elimina definitivamente",async()=>{await account();if(accountRole!=="admin")throw Error("Accesso riservato al coach.");if(!confirm("Eliminare definitivamente questa scheda?"))return;const result=await rpc("forge_delete_program_safe",{p_program_id:p.id});if(result!==true)throw Error("Eliminazione non confermata.");await loadPrograms();},"forge-delete-program f17-danger");
 B(box,"Archivia programma",async()=>{
 if(!confirm("Archiviare questa scheda?"))return;
 await rpc(
@@ -12957,7 +12961,7 @@ await loadPrograms();
 }
 
 const personalPDF=group(programs,"I miei PDF");const pdfList=E("div",undefined,personalPDF);
-personalPDF.addEventListener("toggle",async()=>{if(!personalPDF.open)return;try{await initialize();if(accountRole!=="admin")return;const list=await rpc("forge_v10_get_client_pdfs",{p_client_id:uid,p_include_archived:false});pdfList.replaceChildren();for(const p of (Array.isArray(list)?list:[])){if(!p.storage_path)continue;const box=E("div",undefined,pdfList,"f17-row");E("h3",p.title||"PDF",box);B(box,"Apri PDF",async()=>{const r=await c.storage.from("forge-training-pdf").createSignedUrl(p.storage_path,120);if(r.error)throw r.error;const a=E("a","Visualizza PDF",box);a.href=r.data.signedUrl;a.target="_blank";a.rel="noopener noreferrer";});const sel=E("select",undefined,box);sel.append(...Array.from(target.options,o=>o.cloneNode(true)));sel.options[0].textContent="Seleziona cliente";B(box,"Assegna PDF",async()=>{if(!sel.value)throw Error("Seleziona cliente.");const id=sel.value;const r=await c.storage.from("forge-training-pdf").download(p.storage_path);if(r.error)throw r.error;const path=id+"/"+crypto.randomUUID()+".pdf";const up=await c.storage.from("forge-training-pdf").upload(path,r.data,{contentType:"application/pdf"});if(up.error)throw up.error;try{await rpc("forge_v11_assign_pdf",{p_client_id:id,p_title:p.title||"Scheda PDF",p_storage_path:path,p_original_filename:p.original_filename||"scheda.pdf",p_file_size_bytes:r.data.size,p_archive_previous:false,p_duration_weeks:6});}catch(e){await c.storage.from("forge-training-pdf").remove([path]);throw e;}alert("PDF assegnato. Originale conservato.");});}}catch(e){pdfList.textContent=e.message;}});
+personalPDF.addEventListener("toggle",async()=>{if(!personalPDF.open)return;try{await initialize();if(accountRole!=="admin")return;const list=await rpc("forge_v10_get_client_pdfs",{p_client_id:uid,p_include_archived:false});pdfList.replaceChildren();for(const p of (Array.isArray(list)?list:[])){if(!p.storage_path)continue;const box=E("div",undefined,pdfList,"f17-row");E("h3",p.title||"PDF",box);B(box,"Apri PDF",async()=>{const r=await c.storage.from("forge-training-pdf").createSignedUrl(p.storage_path,120);if(r.error)throw r.error;const a=E("a","Visualizza PDF",box);a.href=r.data.signedUrl;a.target="_blank";a.rel="noopener noreferrer";});B(box,"Trasforma in scheda multimediale",async()=>{await account();if(accountRole!=="admin")throw Error("Accesso riservato al coach.");const r=await c.storage.from("forge-training-pdf").download(p.storage_path);if(r.error)throw r.error;await readImport(new File([r.data],"scheda.pdf",{type:"application/pdf"}));if(convertImport()){title.value=p.title||"Scheda PDF";target.value="";quickText.value="";openEditorDirect();}});const sel=E("select",undefined,box);sel.append(...Array.from(target.options,o=>o.cloneNode(true)));sel.options[0].textContent="Seleziona cliente";B(box,"Assegna PDF",async()=>{if(!sel.value)throw Error("Seleziona cliente.");const id=sel.value;const r=await c.storage.from("forge-training-pdf").download(p.storage_path);if(r.error)throw r.error;const path=id+"/"+crypto.randomUUID()+".pdf";const up=await c.storage.from("forge-training-pdf").upload(path,r.data,{contentType:"application/pdf"});if(up.error)throw up.error;try{await rpc("forge_v11_assign_pdf",{p_client_id:id,p_title:p.title||"Scheda PDF",p_storage_path:path,p_original_filename:p.original_filename||"scheda.pdf",p_file_size_bytes:r.data.size,p_archive_previous:false,p_duration_weeks:6});}catch(e){await c.storage.from("forge-training-pdf").remove([path]);throw e;}alert("PDF assegnato. Originale conservato.");});}}catch(e){pdfList.textContent=e.message;}});
 B(programs,"Aggiorna programmi",loadPrograms);
 
 /* PERFORMANCE MASTER V2 */
