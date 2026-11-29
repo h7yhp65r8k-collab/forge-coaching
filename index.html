@@ -2530,6 +2530,9 @@ const feedback=el(
 'status hidden'
 );
 
+const blockName=input('text','Nome cliente / impegno');
+blockName.maxLength=100;
+form.append(blockName);
 const blockOnce=button(
 'Blocca 1 ora nella data scelta',
 async()=>{
@@ -2559,7 +2562,7 @@ const {error}=await db.rpc(
 {
 p_date:dateInput.value,
 p_start:timeSelect.value,
-p_notes:'Blocco inserito da Forge Calendar'
+p_notes:blockName.value.trim()||'Blocco inserito da Forge Calendar'
 }
 );
 
@@ -2667,7 +2670,7 @@ const {error}=await db.rpc(
 {
 p_day_of_week:dow,
 p_start:start,
-p_notes:'Impegno fisso settimanale'
+p_notes:blockName.value.trim()||'Impegno fisso settimanale'
 }
 );
 
@@ -2839,7 +2842,7 @@ el(
 timeLabel(block.start_time)+' – '+
 timeLabel(block.end_time)
 ),
-el('p','Blocco singolo','small')
+el('p',block.notes||'Blocco singolo','small')
 );
 
 const remove=button(
@@ -2905,7 +2908,7 @@ calendarDaysNames[block.day_of_week]+
 ),
 el(
 'p',
-'Si ripete ogni settimana.',
+block.notes||'Si ripete ogni settimana.',
 'small'
 )
 );
@@ -10943,6 +10946,9 @@ card.innerHTML=`
 new Date(s.started_at).toLocaleString("it-IT"):"")}</p>
 <p>${esc(s.feedback||"")}</p>
 `;
+if((s.status||s.session_status)==="completed"&&s.id){
+const del=document.createElement("button");del.textContent="Elimina allenamento";del.type="button";
+del.onclick=async()=>{if(del.disabled||!confirm("Eliminare definitivamente questo allenamento?"))return;del.disabled=true;try{const ok=await rpc("forge_delete_completed_session",{p_session_id:s.id});if(ok!==true)throw Error("Eliminazione non confermata.");await history();}catch(e){alert(e.message);del.disabled=false;}};card.append(del);}
 content.appendChild(card);
 }
 }
@@ -11385,6 +11391,12 @@ open.disabled=false;
 });
 
 card.append(open,report);
+card.append(btn("Elimina allenamento",async()=>{
+if(!confirm("Eliminare definitivamente questo allenamento e le serie?"))return;
+try{const ok=await rpc("forge_delete_completed_session",{p_session_id:s.id});
+if(ok!==true)throw Error("Eliminazione non confermata.");
+await openHistory(root);}catch(e){alert(e.message);}
+}));
 root.append(card);
 }
 
@@ -11749,7 +11761,7 @@ const {c,uid}=await account();
 
 const sessions=await rows(
 c.from("forge_workout_sessions")
-.select("id,started_at,session_status")
+.select("id,started_at,status")
 .eq("client_id",uid)
 .order("started_at",{ascending:false})
 .order("id")
@@ -11764,7 +11776,7 @@ c.from("forge_training_v6_set_logs")
 
 const completed=sessions.filter(s=>
 ["completed","finished"].includes(
-String(s.session_status).toLowerCase()
+String(s.status).toLowerCase()
 ));
 
 const grouped=new Map();
@@ -11861,17 +11873,11 @@ if(auth.uid!==uid){
 throw Error("Account cambiato");
 }
 
-const {data,error}=await auth.c
-.from("forge_workout_sessions")
-.delete()
-.eq("id",s.id)
-.eq("client_id",uid)
-.eq("session_status",s.session_status)
-.select("id");
+const {data,error}=await auth.c.rpc("forge_delete_completed_session",{p_session_id:s.id});
 
 if(error)throw error;
 
-if(!data||data.length!==1){
+if(data!==true){
 throw Error(
 "Eliminazione non autorizzata dal database"
 );
@@ -12790,20 +12796,21 @@ const result=[];
 let day={title:"Giorno 1",exercises:[]};
 let unmatched=[];
 
-for(const raw of extracted.value.split("\n")){
+const normalized=extracted.value.replace(/\r\n?/g,"\n").replace(/\u00a0/g," ").replace(/(?:^|[ \t]+)(giorno|giornata|day|seduta|allenamento)[ \t]*(\d+|[A-D])(?=\s|:|$)/gim,"\nGiorno $2").replace(/([a-zà-ù)])(\d+\s*[x×]\s*\d+)/gi,"$1 $2");
+for(const raw of normalized.split("\n")){
 const urls=raw.match(/https?:\/\/[^\s<>]+/gi)||[];
 const line=raw.replace(/https?:\/\/[^\s<>]+/gi,"").trim();
 const yt=urls.filter(u=>{try{return /^(www\.|m\.)?youtube\.com$|^youtu\.be$/i.test(new URL(u).hostname)}catch{return false}});
 if(!line){if(yt.length&&day.exercises.length){const x=day.exercises.at(-1);x.instructions=[x.instructions,...yt].filter(Boolean).join("\n");}else if(yt.length)unmatched.push(raw);continue;}
 
-if(/^(giorno|day|allenamento|seduta)\s+[a-z0-9]+/i.test(line)){
+if(/^(giorno|giornata|day|allenamento|seduta)\s*[a-z0-9]+/i.test(line)){
 if(day.exercises.length)result.push(day);
 day={title:line,exercises:[]};
 continue;
 }
 
 const match=line.match(
-/^(.+?)\s+(\d+)\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?)(.*)$/i
+/^(.+?)\s+(\d+)\s*(?:serie\s*(?:da|x)?|[x×*]|\s)\s*(\d+(?:\s*[-–]\s*\d+)?)(.*)$/i
 );
 
 if(match){
@@ -12826,7 +12833,8 @@ throw Error("Nessuna serie riconosciuta. Usa il formato: Panca piana 4x10.");
 
 days=result;
 source="pdf_import";
-if(unmatched.length)description.value=(description.value?description.value+"\n":"")+"Testo da verificare manualmente:\n"+unmatched.join("\n");
+description.value=description.value.split("Testo da verificare manualmente:")[0].trim();
+if(unmatched.length)description.value+=(description.value?"\n":"")+"Testo da verificare manualmente:\n"+[...new Set(unmatched)].join("\n");
 draftId=null;
 linkedDocument=null;
 renderEditor();
@@ -13014,7 +13022,8 @@ rows(c.from("forge_training_master_progression_v2")
 .order("training_date")),
 
 rows(c.from("forge_workout_sessions")
-.select("id,started_at,finished_at,forge_excluded_from_stats")
+.select("id,started_at,finished_at,status,forge_excluded_from_stats")
+.eq("status","completed")
 .eq("client_id",person)
 .not("finished_at","is",null)
 .order("started_at",{ascending:false})
@@ -13158,6 +13167,12 @@ hour:"2-digit",minute:"2-digit"
 E("p",s.forge_excluded_from_stats?
 "Escluso dalle statistiche":"Allenamento concluso",row);
 
+if(person===uid) B(row,"Elimina allenamento",async()=>{
+if(!confirm("Eliminare definitivamente allenamento, serie e statistiche collegate?"))return;
+const deleted=await rpc("forge_delete_completed_session",{p_session_id:s.id});
+if(deleted!==true)throw Error("Eliminazione non confermata.");
+await loadPerformance();
+},"f17-danger");
 B(row,"Dettaglio allenamento",async()=>{
 const data=await rows(
 c.from("forge_training_v6_set_logs")
@@ -31150,6 +31165,13 @@ root,slots,day,request,bookings
  output.replaceChildren();
 
  const rows=data||[];
+ let named=[];
+ if(calendarAdminOnly()){
+ const [a,w]=await Promise.all([db.from('forge_calendar_exceptions').select('start_time,end_time,notes').eq('trainer_id',user.id).eq('exception_date',day).eq('kind','blocked'),db.from('forge_calendar_weekly_blocks').select('start_time,end_time,notes').eq('trainer_id',user.id).eq('day_of_week',parseDay(day).getDay())]);
+ named=[...(a.data||[]),...(w.data||[])];
+ if(a.error||w.error) E(output,'p','Nomi dei blocchi non disponibili.');
+ if(!panel.isConnected||request!==calendarSerial)return;
+ }
  const free=rows.filter(s=>s.slot_status==='available');
 
  E(output,'p',free.length+' orari disponibili');
@@ -31211,6 +31233,7 @@ root,slots,day,request,bookings
 
  },'f82-slot'+(available?' f82-free':''));
 
+ if(calendarAdminOnly()&&!available){const names=[...new Set(named.filter(n=>T(n.start_time)<T(s.slot_end)&&T(n.end_time)>T(s.slot_start)).map(n=>n.notes).filter(Boolean))];if(names.length){const label=E(b,'span',names.join(' / '));label.style.cssText='display:block;font-size:10px;white-space:normal;overflow-wrap:anywhere';}}
  b.disabled=!available||calendarAdminOnly();
 
  });
@@ -33117,61 +33140,15 @@ console.info("FORGE V85 TRAINING + TITANIUM READY");
 <!-- FORGE V88 TITANIUM TRAINING FIX -->
 <style id="forge-v88-titanium">
 
-html:root body #app #mainNav{
- grid-template-columns:repeat(2,minmax(0,1fr))!important;
- gap:13px!important;
- perspective:none!important;
-}
-
-html:root body #app #mainNav button,
-html:root body #app #mainNav button[data-f64-visible="1"]{
- position:relative!important;
- min-height:118px!important;
- border:2px solid #c6a15a!important;
- border-radius:19px!important;
- background:linear-gradient(
- 145deg,#414349,#1c1d22 30%,
- #08090b 70%,#292b30
- )!important;
- color:#f5dc9b!important;
- font-weight:850!important;
- font-size:13px!important;
- padding:14px 8px!important;
- text-shadow:0 2px 3px #000!important;
- box-shadow:
- inset 0 2px 2px #ffffff35,
- inset 0 -4px 7px #000,
- 0 4px 0 #765522,
- 0 8px 15px #0009!important;
- filter:none!important;
- backdrop-filter:none!important;
- animation:none!important;
- transform:none!important;
-}
-
-html:root body #app #mainNav button span{
- color:#f5dc9b!important;
-}
-
-html:root body #app #mainNav button svg{
- width:35px!important;
- height:35px!important;
- color:#eac675!important;
- filter:drop-shadow(0 3px 2px #000)!important;
-}
-
-html:root body #app #mainNav button::after{
- animation:none!important;
-}
-
-html:root body #app #mainNav button:active{
- transform:translateY(2px)!important;
-}
-
-html:root body #app #f29Cover{
- border-color:#c6a15a!important;
- filter:none!important;
-}
+html:root body #app #mainNav{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;perspective:none!important;}
+html:root body #app #mainNav button,html:root body #app #mainNav button[data-f64-visible="1"]{min-height:94px!important;border:1px solid #786342!important;border-radius:15px!important;background:linear-gradient(145deg,#292c32,#121418 65%,#191b20)!important;color:#f5f5f5!important;font-size:13px!important;font-weight:700!important;padding:12px 8px!important;box-shadow:inset 0 1px 0 #ffffff18,0 3px 9px #0005!important;text-shadow:none!important;animation:none!important;transform:none!important;filter:none!important;}
+html:root body #app #mainNav button span{color:#f5f5f5!important;}
+html:root body #app #mainNav button svg{width:28px!important;height:28px!important;color:#eac675!important;filter:none!important;}
+html:root body #app #mainNav button::after{animation:none!important;}
+html:root body #app #f29Cover{border-color:#786342!important;filter:none!important;}
+#forgeNutritionV10 .forge-n10-macros{gap:6px!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+#forgeNutritionV10 .forge-n10-macros>div{padding:10px 5px!important;border:1px solid #514631!important;border-radius:12px!important;background:#191b20!important;min-width:0;}
+#forgeNutritionV10 input[type=search]{font-size:16px!important;border-radius:12px!important;}
 
 #forge17 .f17-row,
 #forgeTrainingLive .ftCard{
@@ -33860,3 +33837,5 @@ console.info("FORGE V89 DELETE READY");
 })();
 </script>
 <!-- FORGE V89 DELETE PROGRAM END -->
+</body>
+</html>
