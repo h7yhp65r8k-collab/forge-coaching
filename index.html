@@ -33694,3 +33694,169 @@ console.info(
 <!-- FORGE V88 END -->
 
 <style>body #ftPanel.forge85-open:not([hidden]){position:fixed!important;inset:0!important;z-index:100000!important;overflow:auto!important;background:#08090b!important;padding:20px 14px 90px!important;} #ftPanel[hidden]{display:none!important;}</style>
+
+<!-- FORGE V89 DELETE PROGRAM START -->
+<script>
+(()=>{
+"use strict";
+
+if(window.forgeV89DeleteReady)return;
+window.forgeV89DeleteReady=true;
+
+function client(){
+return [
+typeof db!=="undefined"?db:null,
+typeof sb!=="undefined"?sb:null,
+window.supabaseClient,
+window.sb
+].find(c=>c&&c.auth&&typeof c.rpc==="function");
+}
+
+async function install(){
+
+const panel=document.getElementById("ftPanel");
+const root=document.getElementById("ftContent");
+
+if(!panel||panel.hidden||!root)return;
+
+const c=client();
+if(!c)return;
+
+const cards=[...root.querySelectorAll(".ftCard")]
+.filter(card=>
+[...card.querySelectorAll("button")]
+.some(b=>b.textContent.trim()==="Apri programma")
+&&!card.querySelector(".forge89-delete")
+);
+
+if(!cards.length)return;
+
+const auth=await c.auth.getUser();
+const uid=auth.data?.user?.id;
+
+if(!uid||auth.error)return;
+
+const admin=await c.rpc("is_forge_admin");
+if(admin.error||admin.data!==true)return;
+
+for(const card of cards){
+
+if(!card.isConnected||
+card.querySelector(".forge89-delete"))continue;
+
+const title=card.querySelector("strong")
+?.textContent.trim();
+
+if(!title)continue;
+
+const b=document.createElement("button");
+
+b.type="button";
+b.className="forge89-delete";
+b.textContent="🗑 Elimina programma";
+
+b.style.cssText=
+"background:linear-gradient(145deg,#42191e,#241014)!important;"+
+"color:#ffb5b5!important;"+
+"border:1px solid #98464c!important;"+
+"border-radius:12px!important;"+
+"width:100%;padding:12px;margin-top:8px;";
+
+b.onclick=async()=>{
+
+if(b.disabled)return;
+b.disabled=true;
+
+try{
+
+const auth=await c.auth.getUser();
+
+if(auth.error||auth.data?.user?.id!==uid)
+throw Error("Accedi nuovamente.");
+
+const result=await c
+.from("forge_v4_programs")
+.select("id,title,owner_id")
+.eq("owner_id",uid)
+.eq("title",title);
+
+if(result.error)throw result.error;
+
+if(result.data?.length!==1)
+throw Error(
+"Programma non identificabile in modo univoco."
+);
+
+if(!confirm(
+"Eliminare definitivamente il programma "+
+title+"?"
+))return;
+
+b.textContent="Eliminazione in corso...";
+
+const deleted=await c.rpc(
+"forge_delete_program_safe",
+{p_program_id:result.data[0].id}
+);
+
+if(deleted.error)throw deleted.error;
+
+if(deleted.data!==true)
+throw Error("Eliminazione non confermata.");
+
+card.remove();
+
+alert("Programma eliminato.");
+
+}catch(e){
+
+alert(e.message||"Eliminazione non riuscita.");
+
+}finally{
+
+b.disabled=false;
+b.textContent="🗑 Elimina programma";
+
+}
+
+};
+
+card.appendChild(b);
+
+}
+
+}
+
+let busy=false;
+
+async function refresh(){
+
+if(busy)return;
+busy=true;
+
+try{
+await install();
+}catch(e){
+console.warn("Forge V89",e);
+}finally{
+busy=false;
+}
+
+}
+
+const observer=new MutationObserver(refresh);
+
+observer.observe(document.body,{
+childList:true,
+subtree:true,
+attributes:true,
+attributeFilter:["hidden"]
+});
+
+refresh();
+
+console.info("FORGE V89 DELETE READY");
+
+})();
+</script>
+<!-- FORGE V89 DELETE PROGRAM END -->
