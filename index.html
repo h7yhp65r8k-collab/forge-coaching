@@ -435,6 +435,7 @@ for(const u of [...new Set(valid)]){const a=document.createElement("a");a.href=u
 }
 </script>
 <style>#forge17 .forge-direct-steppers{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}#forge17 .forge-direct-steppers button{min-width:0;width:100%;padding:10px 2px;font-size:12px;margin:0;white-space:nowrap}</style>
+<style>#forge17 .f17-extra-block{border-top:1px solid #8d713e;padding:10px 0;margin-top:10px}#forge17 .forge-direct-steppers{grid-template-columns:repeat(3,minmax(0,1fr))!important}</style>
 </head>
 
 <body>
@@ -10884,7 +10885,10 @@ ${esc(item.repetitions)} ripetizioni</p>
 `;
 content.appendChild(card);
 
-for(let i=1;i<=Number(item.sets||1);i++){
+let nextSet=0;
+const itemLogs=(logs.data||[]).filter(x=>x.workout_item_id===item.id);
+function addLiveSet(i){
+nextSet=Math.max(nextSet,i);
 
 const saved=(logs.data||[]).find(x=>
 x.workout_item_id===item.id&&
@@ -10950,7 +10954,11 @@ message("Serie registrata.");
 b.disabled=false;
 }
 };
+const remove=document.createElement("button");remove.type="button";remove.textContent="− Rimuovi serie";remove.onclick=()=>{if(savedId||b.disabled){alert("Deseleziona prima la serie registrata.");return;}row.remove();remove.remove();};card.append(remove);
 }
+const planned=Math.max(Number(item.sets||1),...itemLogs.map(x=>Number(x.set_number)||0));
+for(let i=1;i<=planned;i++)addLiveSet(i);
+const plus=document.createElement("button");plus.type="button";plus.textContent="+ Aggiungi serie";plus.onclick=()=>{addLiveSet(nextSet+1);card.append(plus);};card.append(plus);
 }
 
 content.insertAdjacentHTML("beforeend",`
@@ -12350,9 +12358,7 @@ function cleanDays(){
 return days.map((d,i)=>({
 title:d.title||"Giorno "+(i+1),
 description:d.description||"",
-exercises:d.exercises.filter(
-x=>String(x.exercise_name||"").trim()
-)
+exercises:d.exercises.filter(x=>String(x.exercise_name||"").trim()).flatMap(x=>{const {extra_blocks,...base}=x;return [base,...(extra_blocks||[]).map(b=>({...base,...b}))];})
 })).filter(d=>d.exercises.length);
 }
 
@@ -12451,13 +12457,9 @@ const grid=E("div",undefined,row,"f17-grid");
 const total=E("div");
 
 function updateTotal(){
-const rep=String(x.repetitions||"").trim();
-
-total.textContent=/^\d+$/.test(rep)?
-"Tonnellaggio previsto: "+
-fmt(Number(x.sets||0)*
-Number(rep)*Number(x.load_kg||0))+" kg":
-"Tonnellaggio effettivo calcolato durante l'allenamento";
+const blocks=[x,...(x.extra_blocks||[])];
+const known=blocks.every(b=>/^\d+$/.test(String(b.repetitions))&&b.load_kg!=null);
+total.textContent=blocks.reduce((n,b)=>n+Number(b.sets||0),0)+" serie totali • "+(known?"Tonnellaggio previsto: "+fmt(blocks.reduce((n,b)=>n+Number(b.sets)*Number(b.repetitions)*Number(b.load_kg),0))+" kg":"Tonnellaggio effettivo durante l’allenamento");
 }
 
 const setsControl=field(grid,"Serie","number",x.sets,v=>{
@@ -12481,8 +12483,7 @@ function stepControl(label,control,delta){
 }
 stepControl("− Serie",setsControl,-1);
 stepControl("+ Serie",setsControl,1);
-stepControl("− Rip.",repsControl,-1);
-stepControl("+ Rip.",repsControl,1);
+B(steppers,"+ Blocco",()=>{(x.extra_blocks??=[]).push({sets:1,repetitions:"10",load_kg:null,rest_seconds:x.rest_seconds,rir:x.rir});renderEditor();});
 
 field(grid,"Carico kg","number",x.load_kg,v=>{
 x.load_kg=v;updateTotal();
@@ -12506,6 +12507,13 @@ x.progression_rule,v=>x.progression_rule=v);
 field(row,"Istruzioni del coach","text",
 x.instructions,v=>x.instructions=v);
 
+for(const [bi,b] of (x.extra_blocks||[]).entries()){
+ const block=E("div",undefined,row,"f17-extra-block");
+ E("strong","Blocco "+(bi+2)+" • stesso esercizio",block);
+ const g=E("div",undefined,block,"f17-grid");
+ for(const [label,key,type] of [["Serie","sets","number"],["Ripetizioni","repetitions","text"],["Carico kg","load_kg","number"],["Recupero sec","rest_seconds","number"],["RIR (0 = cedimento)","rir","number"]])field(g,label,type,b[key],v=>{b[key]=v;updateTotal();});
+ B(block,"− Rimuovi blocco",()=>{x.extra_blocks.splice(bi,1);renderEditor();},"secondary");
+}
 row.append(total);
 updateTotal();
 
@@ -33052,7 +33060,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
 
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.29.2';
+ const version='2026.11.29.3';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
