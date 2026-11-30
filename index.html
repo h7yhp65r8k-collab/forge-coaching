@@ -482,6 +482,9 @@ for(const u of [...new Set(valid)]){const a=document.createElement("a");a.href=u
 </script>
 <style>#forge17 .forge-direct-steppers{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}#forge17 .forge-direct-steppers button{min-width:0;width:100%;padding:10px 2px;font-size:12px;margin:0;white-space:nowrap}</style>
 <style>#forge17 .f17-extra-block{border-top:1px solid #8d713e;padding:10px 0;margin-top:10px}#forge17 .forge-direct-steppers{grid-template-columns:repeat(3,minmax(0,1fr))!important}</style>
+<style id="forge-unified-20261130">
+.forge-metric-elite .stat,.forge-kpis .stat{min-width:0;padding:10px;border-color:#8b7446;background:linear-gradient(145deg,#25272b,#111216);border-radius:12px}.forge-metric-elite .stat strong,.forge-kpis .stat strong{font-size:clamp(16px,4.5vw,22px);overflow-wrap:anywhere}.forge-metric-elite .chart{border-color:#8b7446}.forge-metric-elite .filters button{min-width:0;font-size:11px}.forge-create-links{display:grid;grid-template-columns:1fr 1fr;gap:6px}.forge-create-links button{min-width:0;white-space:normal}.forge-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#forge17 input,#forge17 select{min-width:0}#forge17 textarea{max-width:100%}
+</style>
 </head>
 
 <body>
@@ -12980,19 +12983,19 @@ renderEditor();
 alert("Bozza importata. Verifica esercizi, serie e carichi prima di pubblicare."+(unmatched.length?" Righe da verificare: "+unmatched.length:""));
 return true;
 }
-B(importBox,"Importa e converti automaticamente",async()=>{await readImport();convertImport();});
-B(importBox,"Leggi documento (anteprima)",readImport,"secondary");
-B(importBox,"Converti testo verificato",convertImport,"secondary");
+B(importBox,"Importa e converti automaticamente",async()=>{await readImport();if(convertImport()){openEditorDirect();editorBody.scrollIntoView({block:"start"});}});
+B(importBox,"Leggi documento (anteprima)",()=>readImport(),"secondary");
+B(importBox,"Converti testo verificato",()=>{if(convertImport()){openEditorDirect();editorBody.scrollIntoView({block:"start"});}},"secondary");
 const quickText=E("textarea");quickText.rows=9;quickText.placeholder="Giorno 1\nPanca piana 4x8\nChest press 3x12";quickText.style.cssText="background:white;color:#111";
 const quick=group(editor,"Foglio bianco • scrivi o incolla");quick.open=true;quick.append(quickText);
-B(quick,"Trasforma in scheda multimediale",()=>{extracted.value=quickText.value;if(convertImport()){source="blank";filename=null;quickText.value="";}});
+B(quick,"Trasforma in scheda multimediale",()=>{if(prepareText()){editorBody.scrollIntoView({block:"start",behavior:"smooth"});}});
 editor.insertBefore(quick,title.previousElementSibling);
 async function openCreation(clientMode,pdfMode){
  await initialize();
  if(accountRole!=="admin")throw Error("Accesso riservato al coach.");
  if(pdfMode){
    pdfTarget.value="";
-   const outer=document.getElementById("f18-pdf");if(outer)outer.open=true;
+   const outer=document.getElementById("f18-editor");if(outer)outer.open=true;
    importBox.open=true;importBox.scrollIntoView({block:"start"});
    if(clientMode)pdfTarget.focus();else pdfTitle.focus();
    return;
@@ -13040,6 +13043,7 @@ if(!data.length)
 E("p","Nessuna scheda disponibile.",programOutput);
 
 const personal=p=>!p.client_id||p.client_id===uid;
+const names=new Map(Array.from(target.options,o=>[o.value,o.textContent]));
 function creationLinks(root,clientMode){
  const actions=E("div",undefined,root,"forge-create-links");
  B(actions,clientMode?"+ Crea scheda cliente":"+ Crea scheda personale",()=>openCreation(clientMode,false));
@@ -13052,6 +13056,7 @@ data.forEach(p=>{
 const groupRoot=personal(p)?personalRoot:clientsRoot;
 const box=E("div",undefined,groupRoot,"f17-row");
 E("h3",p.title,box);
+if(accountRole==="admin"&&!personal(p))E("p","Cliente: "+(names.get(p.client_id)||"Cliente non in elenco"),box);
 
 if(p.description)E("p",p.description,box);
 
@@ -13155,7 +13160,7 @@ o.value=v;
 const stats=E("div",undefined,performance);
 
 function localDay(date){
-return new Intl.DateTimeFormat("en-CA",{
+return new Intl.DateTimeFormat("sv-SE",{
 timeZone:"Europe/Rome",
 year:"numeric",
 month:"2-digit",
@@ -13177,6 +13182,7 @@ return localDay(now);
 return "1900-01-01";
 }
 
+let performanceRevision=0;
 async function loadPerformance(){
 await account();
 
@@ -13184,6 +13190,7 @@ const person=accountRole==="admin"?
 (performanceTarget.value||uid):uid;
 
 const start=periodStart();
+const request=++performanceRevision;
 
 stats.textContent="Aggiornamento...";
 
@@ -13218,8 +13225,19 @@ rows(c.from("forge_workout_sessions")
 
 ]);
 
+if(request!==performanceRevision||!stats.isConnected)return;
+const includedSessions=sessions.filter(x=>!x.forge_excluded_from_stats&&localDay(x.started_at)>=start);
+const effort=[];
+for(let i=0;i<includedSessions.length;i+=40){
+ if(request!==performanceRevision||!stats.isConnected)return;
+ const ids=includedSessions.slice(i,i+40).map(x=>x.id);
+ effort.push(...await rows(c.from("forge_training_v6_set_logs").select("id,rir").eq("client_id",person).eq("completed",true).in("session_id",ids).order("id")));
+}
+if(request!==performanceRevision||!stats.isConnected)return;
 stats.replaceChildren();
-
+const known=effort.filter(x=>x.rir!=null&&Number.isFinite(Number(x.rir)));
+const kpis=E("div",undefined,stats,"stats forge-kpis");
+for(const [label,value] of [["RIR medio",known.length?fmt(known.reduce((n,x)=>n+Number(x.rir),0)/known.length):"—"],["Cedimento (RIR 0)",known.length?fmt(100*known.filter(x=>Number(x.rir)===0).length/known.length)+"%":"—"],["Serie completate",String(effort.length)],["Serie con RIR",String(known.length)]]){const k=E("div",undefined,kpis,"stat");E("span",label,k);E("strong",value,k);}
 const sum=(a,k)=>a.reduce(
 (n,x)=>n+Number(x[k]||0),0
 );
@@ -13434,7 +13452,7 @@ window.forgeV71OpenTraining=async function(clientId,mode){
  days=[];draftId=null;linkedDocument=null;filename=null;source="blank";title.value="Nuova scheda";description.value="";renderEditor();
  target.value=clientId; weeks.value=6;
  if(mode==="blank" && !days.length){days=[{title:"Giorno 1",exercises:[blank()]}];renderEditor();}
- const open=()=>{const d=document.getElementById(mode==="import"?"f18-pdf":"f18-editor");if(d){d.open=true;d.scrollIntoView({block:"start"});}};
+ const open=()=>{const d=document.getElementById("f18-editor");if(d){d.open=true;if(mode==="import"){importBox.open=true;importBox.scrollIntoView({block:"start"});}else d.scrollIntoView({block:"start"});}};
  requestAnimationFrame(()=>requestAnimationFrame(open));
 };
 /* INTEGRAZIONE CON ALLENAMENTO ESISTENTE */
@@ -13764,7 +13782,7 @@ menu,
 const editor=createGroup(
 menu,
 "f18-editor",
-"Crea allenamento",
+"Crea allenamento • PDF e foglio bianco",
 "Allenamento personale o per un cliente"
 );
 
@@ -13778,8 +13796,8 @@ menu,
 const pdf=createGroup(
 menu,
 "f18-pdf",
-"Importa PDF",
-"Salva o assegna direttamente"
+"Archivio PDF",
+"Consulta le schede originali"
 );
 
 const performance=createGroup(
@@ -13965,7 +13983,7 @@ moveDetails(videoBlock,m.video);
 }
 
 if(smartBlock){
-moveDetails(smartBlock,m.pdf);
+moveDetails(smartBlock,m.editor);
 }
 
 /* Recupera il motore di allenamento esistente */
@@ -16075,7 +16093,8 @@ const entryTimestamp=()=>{
  el("p","Obiettivo personale su questo dispositivo.","small")
  );
 
- main.append(heading,hero,settings,el("label","Data registrazione"),entryDate);
+ main.classList.add("forge-metric-elite");
+ main.append(heading,hero,settings,el("label","Data registrazione (anche giorni precedenti)"),entryDate);
 
  if(water){
  const quick=el("div","","f23-quick");
@@ -16122,10 +16141,16 @@ const entryTimestamp=()=>{
  b.dataset.f23period===currentPeriod
  );
  });
- drawMetric(
- groupMetric(rows,kind,currentPeriod),
- water?"ml":"kg"
- );
+ const points=groupMetric(rows,kind,currentPeriod);
+ if(water){
+ svg.replaceChildren();
+ if(!points.length){tip.textContent="Nessuna registrazione";return;}
+ const max=Math.max(1,...points.map(p=>p.value/1000));
+ const step=500/points.length,w=Math.min(34,step*.72);
+ for(let j=0;j<=4;j++){const y=210-j*42.5;svg.append(svgNode("line",{x1:55,x2:555,y1:y,y2:y,stroke:"#48413a","stroke-dasharray":"4 5"}),svgNode("text",{x:48,y:y+4,fill:"#aaa","text-anchor":"end","font-size":14},fmt(max*j/4,2)+" L"));}
+ points.forEach((p,i)=>{const x=55+step*(i+.5),h=170*p.value/1000/max;const bar=svgNode("rect",{x:x-w/2,y:210-h,width:w,height:h,rx:4,fill:"#70c8ed"});bar.onclick=()=>tip.textContent=p.key+" • "+fmt(p.value/1000,2)+" L";svg.append(bar);if(i===0||i===points.length-1||i===Math.floor(points.length/2))svg.append(svgNode("text",{x,y:235,fill:"#aaa","font-size":13,"text-anchor":"middle"},p.key.slice(0,10)));});
+ tip.textContent="Totale per periodo in litri • tocca una barra";
+ }else drawMetric(points,"kg");
  }
 
  function paint(){
@@ -16303,6 +16328,7 @@ const entryTimestamp=()=>{
 
  rows=data||[];
  paint();
+ if(rows.length===1000)status.textContent="Statistiche sulle ultime 1.000 registrazioni.";
 
  }
 
