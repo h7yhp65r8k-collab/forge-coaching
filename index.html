@@ -1226,22 +1226,13 @@ value:Number(r[c.field])
 }
 
 const groups=new Map();
+const metricDateFormatter=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit",day:"2-digit"});
 
 for(const r of sorted){
 
 const d=new Date(r.recorded_at);
 
-const parts=new Intl.DateTimeFormat('en-GB',{
-timeZone:'Europe/Rome',
-year:'numeric',
-month:'2-digit',
-day:'2-digit'
-}).formatToParts(d);
-
-const get=t=>parts.find(x=>x.type===t)?.value;
-
-const day=
-get('year')+'-'+get('month')+'-'+get('day');
+const day=metricDateFormatter.format(d);
 
 const key=
 p==='day'?day:
@@ -12408,7 +12399,7 @@ activate.checked=true;
 activate.style.width="20px";
 E("span"," Attiva dopo la pubblicazione",editor);
 
-const editorBody=E("div",undefined,editor);
+const editorBody=E("div",undefined,editor,"forge-editor-body");
 const draftDetails=group(editor,"Bozze salvate");
 const draftList=E("div",undefined,draftDetails);
 
@@ -12856,6 +12847,7 @@ model.days,"",true
 /* SMART IMPORT PDF TESTUALE */
 
 const importBox=group(editor,"Forge Smart Import");
+importBox.classList.add("forge-import-unified");
 
 E("p",
 "Importa un PDF testuale, controlla gli esercizi riconosciuti e pubblica la scheda.",
@@ -12987,9 +12979,10 @@ B(importBox,"Importa e converti automaticamente",async()=>{await readImport();if
 B(importBox,"Leggi documento (anteprima)",()=>readImport(),"secondary");
 B(importBox,"Converti testo verificato",()=>{if(convertImport()){openEditorDirect();editorBody.scrollIntoView({block:"start"});}},"secondary");
 const quickText=E("textarea");quickText.rows=9;quickText.placeholder="Giorno 1\nPanca piana 4x8\nChest press 3x12";quickText.style.cssText="background:white;color:#111";
-const quick=group(editor,"Foglio bianco • scrivi o incolla");quick.open=true;quick.append(quickText);
-B(quick,"Trasforma in scheda multimediale",()=>{if(prepareText()){editorBody.scrollIntoView({block:"start",behavior:"smooth"});}});
+const quick=group(editor,"1 · Scrivi o incolla la scheda");quick.open=true;quick.append(quickText);
+B(quick,"Trasforma in scheda multimediale",()=>{if(prepareText()){openEditorDirect();editorBody.scrollIntoView({block:"start",behavior:"smooth"});}});
 editor.insertBefore(quick,title.previousElementSibling);
+editor.insertBefore(importBox,title.previousElementSibling);
 async function openCreation(clientMode,pdfMode){
  await initialize();
  if(accountRole!=="admin")throw Error("Accesso riservato al coach.");
@@ -13004,7 +12997,7 @@ async function openCreation(clientMode,pdfMode){
  days=[{title:"Giorno 1",exercises:[blank()]}];draftId=null;linkedDocument=null;filename=null;source="blank";title.value="Nuova scheda";description.value="";quickText.value="";target.value="";renderEditor();openEditorDirect();
  if(clientMode)target.focus();else title.focus();
 }
-function openEditorDirect(){const outer=document.getElementById("f18-editor");if(outer)outer.open=true;editor.open=true;quick.open=true;editor.scrollIntoView({block:"start"});}
+function openEditorDirect(){const outer=document.getElementById("f18-editor");if(outer)outer.open=true;editor.open=true;quick.open=true;requestAnimationFrame(()=>editorBody.scrollIntoView({block:"start",behavior:"smooth"}));}
 function prepareText(){if(!quickText.value.trim())return true;extracted.value=quickText.value;if(!convertImport())return false;source="blank";filename=null;quickText.value="";return true;}
 const resetButton=Array.from(editor.children).find(n=>n.tagName==="BUTTON"&&n.textContent==="Nuovo foglio bianco");if(resetButton)editor.insertBefore(resetButton,quick);
 const pdfDirect=E("div");pdfDirect.hidden=true;const pdfTitle=field(pdfDirect,"Titolo PDF","text","",()=>{});const pdfTarget=E("select",undefined,pdfDirect);const pdfWeeks=field(pdfDirect,"Durata in settimane","number",6,()=>{});const pdfFile=E("input",undefined,pdfDirect);pdfFile.type="file";pdfFile.accept="application/pdf,.pdf";
@@ -13013,7 +13006,7 @@ async function pdfSave(person){await account();if(accountRole!=="admin")throw Er
 B(pdfDirect,"Trasforma in scheda multimediale",async()=>{await account();if(accountRole!=="admin")throw Error("Accesso riservato al coach.");await readImport(pdfFile.files[0]);if(convertImport()){title.value=pdfTitle.value||"Scheda PDF";target.value=pdfTarget.value;quickText.value="";openEditorDirect();}});
 B(pdfDirect,"Salva PDF nei miei allenamenti",()=>pdfSave(false));B(pdfDirect,"Assegna PDF al cliente selezionato",()=>pdfSave(true));
 importBox.insertBefore(pdfDirect,importBox.children[1]);
-const advancedImport=group(importBox,"Conversione digitale facoltativa");for(const node of Array.from(importBox.children)){if(node!==pdfDirect&&node!==advancedImport&&node.tagName!=="SUMMARY")advancedImport.append(node);}
+const advancedImport=group(importBox,"2 · Importa PDF, Word o testo");advancedImport.open=true;for(const node of Array.from(importBox.children)){if(node!==pdfDirect&&node!==advancedImport&&node.tagName!=="SUMMARY")advancedImport.append(node);}
 importBox.addEventListener("toggle",async()=>{if(!importBox.open)return;try{await initialize();pdfTarget.replaceChildren(...Array.from(target.options,o=>o.cloneNode(true)));pdfTarget.options[0].textContent="Seleziona cliente";pdfDirect.hidden=accountRole!=="admin";}catch(e){console.warn(e);}});
 
 
@@ -13157,7 +13150,7 @@ const o=E("option",t,filter);
 o.value=v;
 });
 
-const stats=E("div",undefined,performance);
+const stats=E("div",undefined,performance,"forge-performance-elite");
 
 function localDay(date){
 return new Intl.DateTimeFormat("sv-SE",{
@@ -13242,20 +13235,13 @@ const sum=(a,k)=>a.reduce(
 (n,x)=>n+Number(x[k]||0),0
 );
 
-E("div",fmt(sum(daily,"total_tonnage_kg"))+
-" kg",stats,"f17-total");
-
-E("p","Tonnellaggio totale",stats);
-E("p","Serie allenanti: "+
-fmt(sum(daily,"working_sets")),stats);
-
-E("p","Ripetizioni: "+
-fmt(sum(daily,"total_repetitions")),stats);
-
-E("p","Allenamenti: "+
-fmt(sum(daily,"total_sessions")),stats);
-
-const graph=group(stats,"Andamento tonnellaggio");
+const overview=E("div",undefined,stats,"forge-perf-overview");
+E("span","TONNELLAGGIO TOTALE",overview,"small");
+E("div",fmt(sum(daily,"total_tonnage_kg"))+" kg",overview,"f17-total");
+const totals=E("div",undefined,overview,"stats");
+for(const [label,key] of [["Serie allenanti","working_sets"],["Ripetizioni","total_repetitions"],["Allenamenti","total_sessions"]]){const card=E("div",undefined,totals,"stat");E("span",label,card);E("strong",fmt(sum(daily,key)),card);}
+stats.prepend(overview);
+const graph=group(stats,"Andamento tonnellaggio");graph.open=true;graph.classList.add("forge-perf-graph");
 const max=Math.max(
 1,...daily.map(x=>Number(x.total_tonnage_kg||0))
 );
@@ -13269,7 +13255,7 @@ bar.style.width=
 (100*Number(x.total_tonnage_kg||0)/max)+"%";
 });
 
-const muscleBox=group(stats,"Volume per gruppo muscolare");
+const muscleBox=group(stats,"Volume per gruppo muscolare");muscleBox.open=true;muscleBox.classList.add("forge-perf-muscles");
 const grouped={};
 
 muscles.forEach(x=>{
@@ -13388,7 +13374,8 @@ c.from("forge_training_v6_set_logs")
 .order("set_number")
 );
 
-const detail=group(row,"Serie registrate");
+const previous=row.querySelector(":scope > .forge-session-detail");if(previous)previous.remove();
+const detail=group(row,"Serie registrate");detail.classList.add("forge-session-detail");
 detail.open=true;
 
 let total=0;
@@ -13982,8 +13969,8 @@ if(videoBlock){
 moveDetails(videoBlock,m.video);
 }
 
-if(smartBlock){
-moveDetails(smartBlock,m.editor);
+if(smartBlock&&editorBlock){
+if(smartBlock.parentElement!==editorBlock)editorBlock.insertBefore(smartBlock,editorBlock.querySelector(".forge-editor-body")||null);
 }
 
 /* Recupera il motore di allenamento esistente */
@@ -14114,7 +14101,8 @@ running=false;
 }
 
 function schedule(){
-if(queued)return;
+if(queued||document.hidden)return;
+const h=$("sectionTitle");if(!h||!["Allenamento","Forge Training"].includes(text(h)))return;
 queued=true;
 
 requestAnimationFrame(()=>{
@@ -16093,7 +16081,7 @@ const entryTimestamp=()=>{
  el("p","Obiettivo personale su questo dispositivo.","small")
  );
 
- main.classList.add("forge-metric-elite");
+ main.classList.add("forge-metric-elite");if(!water){main.classList.add("forge-weight-elite");heading.textContent="FORGE WEIGHT · EVOLUZIONE";history.open=true;}
  main.append(heading,hero,settings,el("label","Data registrazione (anche giorni precedenti)"),entryDate);
 
  if(water){
@@ -16150,7 +16138,17 @@ const entryTimestamp=()=>{
  for(let j=0;j<=4;j++){const y=210-j*42.5;svg.append(svgNode("line",{x1:55,x2:555,y1:y,y2:y,stroke:"#48413a","stroke-dasharray":"4 5"}),svgNode("text",{x:48,y:y+4,fill:"#aaa","text-anchor":"end","font-size":14},fmt(max*j/4,2)+" L"));}
  points.forEach((p,i)=>{const x=55+step*(i+.5),h=170*p.value/1000/max;const bar=svgNode("rect",{x:x-w/2,y:210-h,width:w,height:h,rx:4,fill:"#70c8ed"});bar.onclick=()=>tip.textContent=p.key+" • "+fmt(p.value/1000,2)+" L";svg.append(bar);if(i===0||i===points.length-1||i===Math.floor(points.length/2))svg.append(svgNode("text",{x,y:235,fill:"#aaa","font-size":13,"text-anchor":"middle"},p.key.slice(0,10)));});
  tip.textContent="Totale per periodo in litri • tocca una barra";
- }else drawMetric(points,"kg");
+ }else{
+ svg.replaceChildren();svg.setAttribute("viewBox","0 0 360 220");
+ if(!points.length){tip.textContent="Nessuna pesata disponibile";return;}
+ const vals=points.map(p=>p.value),target=Number(localStorage.getItem(key)||0),lo=Math.max(0,Math.min(...vals,...(target?[target]:[]))-.5),hi=Math.max(...vals,...(target?[target]:[]))+.5;
+ const x=i=>points.length===1?198:48+i*294/(points.length-1),y=v=>174-(v-lo)/(hi-lo)*140;
+ for(let j=0;j<=4;j++){const v=lo+(hi-lo)*j/4;svg.append(svgNode("line",{x1:48,x2:342,y1:y(v),y2:y(v),stroke:"#554c3b","stroke-dasharray":"3 4"}),svgNode("text",{x:42,y:y(v)+4,fill:"#bcbcbc","font-size":10,"text-anchor":"end"},fmt(v,1)));}
+ if(target)svg.append(svgNode("line",{x1:48,x2:342,y1:y(target),y2:y(target),stroke:"#75d69a","stroke-dasharray":"6 4"}));
+ if(points.length>1){const path=points.map((p,i)=>x(i)+","+y(p.value)).join(" ");svg.append(svgNode("polygon",{points:`${x(0)},174 ${path} ${x(points.length-1)},174`,fill:"#e9c675",opacity:.12}),svgNode("polyline",{points:path,fill:"none",stroke:"#e9c675","stroke-width":2.5}));}
+ points.forEach((p,i)=>{const dot=svgNode("circle",{cx:x(i),cy:y(p.value),r:4,fill:"#e9c675"});dot.onclick=()=>tip.textContent=p.key+" · "+fmt(p.value,2)+" kg";dot.append(svgNode("title",{},p.key+" · "+fmt(p.value,2)+" kg"));svg.append(dot);if(i===0||i===points.length-1||i===Math.floor(points.length/2))svg.append(svgNode("text",{x:x(i),y:197,fill:"#bcbcbc","font-size":10,"text-anchor":i===0?"start":i===points.length-1?"end":"middle"},p.key.slice(0,10)));});
+ tip.textContent="Peso in kg · tocca un punto"+(target?" · linea verde: obiettivo":"");
+ }
  }
 
  function paint(){
@@ -33035,7 +33033,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.30.4';
+ const version='2026.11.30.5';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33050,5 +33048,8 @@ html:root body #app #mainNav button:active {transform:none!important;}
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});window.addEventListener('pageshow',check);window.addEventListener('online',check);setInterval(check,120000);check();
 })();
 </script>
+<style id="forge-release-5">
+.forge-weight-elite,.forge-performance-elite{color:#f5f5f5;min-width:0}.forge-weight-elite .f23-center,.forge-perf-overview{background:linear-gradient(145deg,#29251e,#121317 70%);border:1px solid #a68a50;border-radius:18px;padding:18px 12px;margin:10px 0;text-align:center}.forge-weight-elite .f23-number{font-size:clamp(34px,10vw,52px);color:#e9c675;font-weight:800}.forge-weight-elite .stats,.forge-performance-elite .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.forge-performance-elite .stat,.forge-weight-elite .stat{min-width:0;padding:10px;border-color:#655337}.forge-performance-elite .stat strong,.forge-weight-elite .stat strong{font-size:18px;overflow-wrap:anywhere}.forge-performance-elite details,.forge-weight-elite details{border:1px solid #655337;border-radius:13px;padding:10px;margin:9px 0;background:#15161a}.forge-performance-elite summary,.forge-weight-elite summary{color:#e9c675;font-weight:700}.forge-performance-elite .f17-bar{height:9px;border-radius:8px;background:linear-gradient(90deg,#8c713b,#f0d28b)}.forge-performance-elite .f17-total{font-size:clamp(26px,8vw,40px);margin:8px 0}.forge-weight-elite .chart{width:100%;height:auto}.forge-weight-elite .f23-history{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:6px;align-items:center}.forge-weight-elite .f23-history button{width:100%;margin:0}.forge-editor-body .f17-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px 8px}.forge-editor-body .f17-grid input{min-width:0;width:100%;margin:0 0 5px}.forge-editor-body .f17-grid label{margin:4px 0 0;font-size:12px}.forge-import-unified{border:1px solid #a68a50!important;border-radius:14px;padding:10px!important;margin:10px 0!important}.forge-create-links{display:grid;grid-template-columns:1fr 1fr;gap:6px}.forge-create-links button{font-size:12px;padding:10px 5px}
+</style>
 </body>
 </html>
