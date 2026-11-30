@@ -375,16 +375,35 @@ grid-template-columns:1fr
 </style>
 <script>
 function forgeClientMetricChart(root,list,kind){
- const filters=el('div','','filters'), svg=svgNode('svg',{viewBox:'0 0 600 230',class:'chart',role:'img','aria-label':kind==='weight'?'Grafico peso':'Grafico idratazione'}), tip=el('p','','small');root.append(filters,svg,tip);
- function draw(period){const points=groupMetric(list,kind,period);svg.replaceChildren();if(!points.length)return;const vals=points.map(p=>p.value),lo=kind==='water'?0:Math.min(...vals)-.5,hi=Math.max(...vals)+ (kind==='water'?100:.5),x=i=>points.length===1?300:55+i*500/(points.length-1),y=v=>190-(v-lo)/(hi-lo||1)*150;for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4;svg.append(svgNode('line',{x1:55,x2:555,y1:y(v),y2:y(v),stroke:'#48413a'}),svgNode('text',{x:48,y:y(v)+4,fill:'#aaa','text-anchor':'end','font-size':11},fmt(v,1)));}svg.append(svgNode('polyline',{points:points.map((p,i)=>x(i)+','+y(p.value)).join(' '),fill:'none',stroke:'#e9c675','stroke-width':3}));points.forEach((p,i)=>{const dot=svgNode('circle',{cx:x(i),cy:y(p.value),r:5,fill:'#e9c675'});dot.append(svgNode('title',{},p.key+' — '+fmt(p.value,2)));dot.onclick=()=>tip.textContent=p.key+' — '+fmt(p.value,2)+(kind==='weight'?' kg':' ml');svg.append(dot);});tip.textContent='Tocca un punto per il dettaglio. '+(kind==='water'?'Totale per periodo (ml).':'Media per periodo (kg).');}
- for(const [p,t] of [['day','Giorni'],['week','Settimane'],['month','Mesi']])filters.append(button(t,()=>draw(p),'secondary'));draw('day');}
+ const water=kind==='water', unit=water?'L':'kg';
+ const filters=el('div','','filters'), summary=el('div','','stats'), svg=svgNode('svg',{viewBox:'0 0 360 210',class:'chart',role:'img','aria-label':water?'Grafico idratazione':'Grafico peso'}), tip=el('p','','small');root.append(filters,summary,svg,tip);
+ function draw(period){
+  const points=groupMetric(list,kind,period).map(p=>({...p,value:p.value/(water?1000:1)})).filter(p=>Number.isFinite(p.value)&&p.value>0);
+  svg.replaceChildren();summary.replaceChildren();filters.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.metricPeriod===period));
+  if(!points.length){tip.textContent='Nessun dato disponibile.';return;}
+  const vals=points.map(p=>p.value), last=vals.at(-1), lo=water?0:Math.max(0,Math.min(...vals)-.5), hi=Math.max(...vals)+(water?.2:.5), x=i=>points.length===1?195:46+i*296/(points.length-1), y=v=>165-(v-lo)/(hi-lo||1)*135;
+  for(const [label,value] of [[water?'Ultimo periodo':'Ultima media',last],[water?'Media dei periodi':'Variazione',water?vals.reduce((a,b)=>a+b,0)/vals.length:last-vals[0]]]){const box=el('div','','stat');box.append(el('span',label),el('strong',fmt(value,2)+' '+unit));summary.append(box);}
+  for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4;svg.append(svgNode('line',{x1:46,x2:342,y1:y(v),y2:y(v),stroke:'#48413a','stroke-dasharray':'3 4'}),svgNode('text',{x:40,y:y(v)+4,fill:'#aaa','text-anchor':'end','font-size':10},fmt(v,1)));}
+  const color=water?'#70c8ed':'#e9c675';
+  if(water){const w=Math.min(22,260/points.length);points.forEach((p,i)=>svg.append(svgNode('rect',{x:x(i)-w/2,y:y(p.value),width:w,height:165-y(p.value),rx:2,fill:color,opacity:.65})));}else if(points.length>1)svg.append(svgNode('polyline',{points:points.map((p,i)=>x(i)+','+y(p.value)).join(' '),fill:'none',stroke:color,'stroke-width':2}));
+  points.forEach((p,i)=>{const dot=svgNode('circle',{cx:x(i),cy:y(p.value),r:4,fill:color});dot.append(svgNode('title',{},p.key+' — '+fmt(p.value,2)+' '+unit));dot.onclick=()=>tip.textContent=p.key+' — '+fmt(p.value,2)+' '+unit;svg.append(dot);if(i===0||i===points.length-1||i===Math.floor(points.length/2))svg.append(svgNode('text',{x:x(i),y:185,fill:'#aaa','text-anchor':i===0?'start':i===points.length-1?'end':'middle','font-size':10},p.key.slice(0,10)));});
+  tip.textContent=(water?'Totale registrato per periodo.':'Media delle pesate per periodo.')+' Tocca un punto per il dettaglio.';
+ }
+ for(const [p,t] of [['day','Giorni'],['week','Settimane'],['month','Mesi']]){const b=button(t,()=>draw(p),'secondary');b.dataset.metricPeriod=p;filters.append(b);}draw('day');
+}
 
+function forgeSetBlocks(x){
+ const a=Array.isArray(x.set_plan)?x.set_plan:[];
+ return a.length?a:[{sets:x.sets||1,repetitions:x.repetitions||'10',load_kg:x.load_kg,rest_seconds:x.rest_seconds,rir:x.rir}];
+}
+function forgeSetTarget(x,n){let i=n;const a=forgeSetBlocks(x);for(const b of a){i-=Number(b.sets)||1;if(i<=0)return b;}return a[a.length-1];}
+function forgeSetCount(x){return forgeSetBlocks(x).reduce((n,b)=>n+(Number(b.sets)||1),0);}
 function forgeReadOnlyProgram(d){
  const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#08090b;color:white;overflow:auto;padding:18px';
  const add=(parent,tag,t)=>{const e=document.createElement(tag);e.textContent=t;parent.append(e);return e;};
  const close=add(overlay,'button','Chiudi scheda');close.onclick=()=>overlay.remove();
  add(overlay,'h2',d.program?.title||'Scheda');add(overlay,'p',d.program?.description||'');
- for(const day of d.days||[]){add(overlay,'h3',day.title||'Giornata');for(const x of day.exercises||[]){const card=add(overlay,'div','');card.className='item';add(card,'strong',x.exercise_name||'Esercizio');add(card,'p',`${x.sets??'—'} serie × ${x.repetitions??'—'} ripetizioni | Recupero ${x.rest_seconds??'—'} sec`);for(const k of ['variant','tempo','training_method','progression_rule','instructions'])if(x[k])add(card,'p',x[k]);}}
+ for(const day of d.days||[]){add(overlay,'h3',day.title||'Giornata');for(const x of day.exercises||[]){const card=add(overlay,'div','');card.className='item';add(card,'strong',x.exercise_name||'Esercizio');for(const b of forgeSetBlocks(x))add(card,'p',`${b.sets} serie × ${b.repetitions} | ${b.load_kg??'—'} kg | Recupero ${b.rest_seconds??'—'} sec`);for(const k of ['variant','tempo','training_method','progression_rule','instructions'])if(x[k])add(card,'p',x[k]);}}
  document.body.append(overlay);
 }
 async function forgeProgramData(c,id){
@@ -406,13 +425,16 @@ async function forgeEditExisting(c,id,uid,refresh){
  for(const day of d.days){const section=add(overlay,'details');section.open=true;add(section,'summary',day.title);const dayTitle=field(section,'Nome giornata',day.title);dayChanges.push(()=>({id:day.id,title:dayTitle.value.trim()}));
  for(const x of day.exercises){const card=add(section,'div');card.className='item';add(card,'strong',x.exercise_name);const name=field(card,'Nome esercizio',x.exercise_name);const controls={};
  for(const [key,label,type] of [['sets','Serie','number'],['repetitions','Ripetizioni','text'],['load_kg','Carico kg','number'],['rest_seconds','Recupero sec','number'],['rir','RIR','number'],['tempo','Tempo','text'],['training_method','Metodo','text'],['progression_rule','Progressione','text'],['instructions','Istruzioni','textarea'],['video_url','Video URL','text']])controls[key]=field(card,label,x[key],type);
- const blocks=[];const plus=add(card,'button','+ Blocco stesso esercizio');plus.type='button';plus.onclick=()=>{const b=add(card,'div');b.className='item';const f={};for(const [k,l,v] of [['sets','Serie',1],['repetitions','Ripetizioni','10'],['load_kg','Carico kg',''],['rest_seconds','Recupero sec',controls.rest_seconds.value],['rir','RIR',controls.rir.value]])f[k]=field(b,l,v,k==='repetitions'?'text':'number');blocks.push(f);const rm=add(b,'button','Rimuovi blocco');rm.onclick=()=>{blocks.splice(blocks.indexOf(f),1);b.remove();};};
- if(Array.isArray(x.set_plan)&&x.set_plan.length){plus.disabled=true;for(const k of ['sets','repetitions','load_kg','rest_seconds','rir'])controls[k].disabled=true;add(card,'p','Piano serie strutturato esistente: conservato senza modifiche.');}
+ const blocks=[];const keys=['sets','repetitions','load_kg','rest_seconds','rir'];
+ const plan=forgeSetBlocks(x);for(const k of keys)controls[k].value=plan[0][k]??'';
+ const plus=add(card,'button','+ Blocco stesso esercizio');plus.type='button';
+ function addBlock(v){const b=add(card,'div');b.className='item';const f={};for(const [k,l] of [['sets','Serie'],['repetitions','Ripetizioni'],['load_kg','Carico kg'],['rest_seconds','Recupero sec'],['rir','RIR']])f[k]=field(b,l,v[k],k==='repetitions'?'text':'number');blocks.push(f);const rm=add(b,'button','Rimuovi blocco');rm.type='button';rm.onclick=()=>{blocks.splice(blocks.indexOf(f),1);b.remove();};}
+ plus.onclick=()=>addBlock({sets:1,repetitions:'10',rest_seconds:controls.rest_seconds.value,rir:controls.rir.value});plan.slice(1).forEach(addBlock);
  const read=f=>{const o={};for(const [k,n] of Object.entries(f)){if(n.disabled)continue;o[k]=n.type==='number'?(n.value===''?null:Number(n.value)):n.value.trim();}if('sets'in o&&(!Number.isInteger(o.sets)||o.sets<1||o.sets>100||!o.repetitions))throw Error('Serie o ripetizioni non valide');if(o.rest_seconds!=null&&(!Number.isInteger(o.rest_seconds)||o.rest_seconds<0))throw Error('Recupero non valido');if(o.load_kg!=null&&o.load_kg<0||o.rir!=null&&(o.rir<0||o.rir>10))throw Error('Carico o RIR non valido');return o;};
- const change=()=>({id:x.id,fields:{...read(controls),exercise_name:name.value.trim()},blocks:blocks.map(read)}); changes.push(change); const remove=add(card,'button','Elimina esercizio');remove.className='secondary';remove.onclick=async()=>{if(!confirm('Archiviare subito questo esercizio? Lo storico resta conservato.'))return;remove.disabled=true;try{const r=await c.rpc('forge_archive_workout_item_v1',{p_item_id:x.id});if(r.error)throw r.error;if(r.data!==true)throw Error('Archiviazione non confermata');changes.splice(changes.indexOf(change),1);card.remove();}catch(e){alert(e.message||String(e));remove.disabled=false;}};
+ const change=()=>({id:x.id,fields:{...read(controls),exercise_name:name.value.trim()},blocks:blocks.map(read)}); changes.push(change); const remove=add(card,'button','Elimina esercizio');remove.className='secondary';remove.onclick=async()=>{if(!confirm('Archiviare subito questo esercizio? Lo storico resta conservato.'))return;remove.disabled=true;try{const r=await c.rpc('forge_archive_workout_item_v1',{p_item_id:x.id});if(r.error)throw r.error;if(r.data!==true)throw Error('Archiviazione non confermata');changes.splice(changes.indexOf(change),1);card.remove();if(refresh)try{await refresh();}catch(e){console.warn("Forge: aggiornamento elenco",e);}}catch(e){alert(e.message||String(e));remove.disabled=false;}};
  }}
  const save=add(overlay,'button','Salva modifiche sul programma assegnato');const close=add(overlay,'button','Chiudi senza salvare');close.className='secondary';close.onclick=()=>overlay.remove();
- save.onclick=async()=>{save.disabled=true;close.disabled=true;try{const payload={title:title.value.trim(),description:desc.value,days:dayChanges.map(f=>f()),items:changes.map(f=>f())};if(!payload.title||payload.days.some(x=>!x.title)||payload.items.some(x=>!x.fields.exercise_name))throw Error('Compila i nomi.');const r=await c.rpc('forge_edit_existing_v89',{p_program_id:id,p_payload:payload});if(r.error)throw r.error;if(r.data!==true)throw Error('Salvataggio non confermato');overlay.remove();alert('Programma aggiornato. Il cliente vedrà le modifiche alla prossima apertura.');if(refresh)await refresh();}catch(e){alert(e.message||String(e));}finally{save.disabled=false;close.disabled=false;}};
+ save.onclick=async()=>{save.disabled=true;close.disabled=true;try{const payload={title:title.value.trim(),description:desc.value,days:dayChanges.map(f=>f()),items:changes.map(f=>f())};if(!payload.title||payload.days.some(x=>!x.title)||payload.items.some(x=>!x.fields.exercise_name))throw Error('Compila i nomi.');const r=await c.rpc('forge_edit_existing_v90',{p_program_id:id,p_payload:payload});if(r.error)throw r.error;if(r.data!==true)throw Error('Salvataggio non confermato');overlay.remove();alert('Programma aggiornato. Il cliente vedrà le modifiche alla prossima apertura.');if(refresh)await refresh();}catch(e){alert(e.message||String(e));}finally{save.disabled=false;close.disabled=false;}};
  document.body.append(overlay);
 }
 
@@ -9938,7 +9960,7 @@ total.textContent=
 total.title=saved+" serie salvate";
 }
 
-for(const entry of workout.exercises||[]){
+for(const entry of (workout.exercises||[]).filter(e=>!e.exercise.archived_at||(e.sets||[]).length)){
 
 const ex=entry.exercise;
 const logs=entry.sets||[];
@@ -9987,7 +10009,7 @@ kg.min="0";
 kg.step="0.25";
 kg.inputMode="decimal";
 kg.placeholder="Kg";
-kg.value=old?.load_kg??ex.load_kg??"";
+kg.value=old?.load_kg??forgeSetTarget(ex,n).load_kg??"";
 
 const reps=node("input",undefined,row);
 reps.type="number";
@@ -9995,7 +10017,7 @@ reps.min="1";
 reps.step="1";
 reps.inputMode="numeric";
 reps.placeholder="Rip.";
-reps.value=old?.repetitions??"";
+reps.value=old?.repetitions??(parseInt(forgeSetTarget(ex,n).repetitions)||"");
 
 const r={
 kg,reps,
@@ -10053,7 +10075,7 @@ calculate();
 
 const planned=Math.max(
 1,
-Number(ex.sets)||0,
+forgeSetCount(ex),
 ...logs.map(l=>Number(l.set_number)||0)
 );
 
@@ -10062,7 +10084,7 @@ addSet(n);
 }
 
 button(panel,"+ Aggiungi serie",()=>{
-addSet(count+1);
+if(count>=100)return;addSet(count+1);
 calculate();
 });
 
@@ -10681,7 +10703,7 @@ card.className="ftCard";
 card.innerHTML=`
 <strong>${esc(p.title)}</strong>
 <p>${esc(p.status)}</p>
-<p>${p.client_id===uid?
+<p>${p.owner_id===uid&&(!p.client_id||p.client_id===uid)?
 "Allenamento personale":
 "Programma assegnato"}</p>
 `;
@@ -10920,13 +10942,13 @@ row.innerHTML=`
 <input type="number" min="1"
 placeholder="Rep"
 value="${esc(saved?.repetitions||
-parseInt(item.repetitions)||10)}">
+parseInt(forgeSetTarget(item,i).repetitions)||10)}">
 <input type="number" min="0" step="0.25"
 placeholder="Kg"
-value="${esc(saved?.load_kg??item.load_kg??0)}">
+value="${esc(saved?.load_kg??forgeSetTarget(item,i).load_kg??0)}">
 <input type="number" min="0" max="10"
 placeholder="RIR"
-value="${esc(saved?.rir??"")}">
+value="${esc(saved?.rir??forgeSetTarget(item,i).rir??"")}">
 <button>${saved?"✓":"Salva"}</button>
 `;
 
@@ -10975,9 +10997,9 @@ b.disabled=false;
 };
 const remove=document.createElement("button");remove.type="button";remove.textContent="− Rimuovi serie";remove.onclick=()=>{if(savedId||b.disabled){alert("Deseleziona prima la serie registrata.");return;}row.remove();remove.remove();};card.append(remove);
 }
-const planned=Math.max(Number(item.sets||1),...itemLogs.map(x=>Number(x.set_number)||0));
+const planned=Math.max(forgeSetCount(item),...itemLogs.map(x=>Number(x.set_number)||0));
 for(let i=1;i<=planned;i++)addLiveSet(i);
-const plus=document.createElement("button");plus.type="button";plus.textContent="+ Aggiungi serie";plus.onclick=()=>{addLiveSet(nextSet+1);card.append(plus);};card.append(plus);
+const plus=document.createElement("button");plus.type="button";plus.textContent="+ Aggiungi serie";plus.onclick=()=>{if(nextSet>=100)return;addLiveSet(nextSet+1);card.append(plus);};card.append(plus);
 }
 
 content.insertAdjacentHTML("beforeend",`
@@ -12982,11 +13004,12 @@ programOutput.replaceChildren();
 if(!data.length)
 E("p","Nessuna scheda disponibile.",programOutput);
 
-let lastGroup=null;
-let groupRoot=programOutput;
-if(accountRole==="admin")data.sort((a,b)=>Number(!!a.client_id&&a.client_id!==uid)-Number(!!b.client_id&&b.client_id!==uid));
+const personal=p=>!p.client_id||p.client_id===uid;
+const personalRoot=accountRole==="admin"?group(programOutput,"I miei allenamenti"):programOutput;
+const clientsRoot=accountRole==="admin"?group(programOutput,"Schede clienti"):programOutput;
+if(accountRole==="admin"){personalRoot.open=true;clientsRoot.open=false;if(!data.some(personal))E("p","Nessuna scheda personale.",personalRoot);if(!data.some(p=>!personal(p)))E("p","Nessuna scheda cliente.",clientsRoot);}
 data.forEach(p=>{
-const groupName=(!p.client_id||p.client_id===uid)?"I miei allenamenti":"Allenamenti clienti";if(accountRole==="admin"&&groupName!==lastGroup){groupRoot=group(programOutput,groupName);groupRoot.open=groupName==="I miei allenamenti";lastGroup=groupName;}
+const groupRoot=personal(p)?personalRoot:clientsRoot;
 const box=E("div",undefined,groupRoot,"f17-row");
 E("h3",p.title,box);
 
@@ -13703,7 +13726,7 @@ menu,
 const programs=createGroup(
 menu,
 "f18-programs",
-"I miei allenamenti e clienti",
+"Gestione schede",
 "Schede personali e assegnate"
 );
 
@@ -14605,7 +14628,7 @@ b.classList.add("f20-danger");
 const labels={
 "f18-train":"Allenati",
 "f18-editor":"Crea allenamento",
-"f18-programs":"I miei allenamenti e clienti",
+"f18-programs":"Gestione schede",
 "f18-pdf":"Importa PDF",
 "f18-performance":"Performance e storico",
 "f18-video":"Video esercizi"
@@ -25832,7 +25855,7 @@ async function mount(card,root){
    .select('weight_kg,recorded_at')
    .eq('user_id',id)
    .order('recorded_at',{ascending:false})
-   .limit(60)
+   .limit(1000)
   );
 
   if(!list?.length)return empty(r);
@@ -25843,7 +25866,7 @@ async function mount(card,root){
    date(list[0].recorded_at)
   ]);
 
-  list.forEach(x=>row(r,
+  list.slice(0,60).forEach(x=>row(r,
    x.weight_kg+' kg',[date(x.recorded_at)]
   ));
  });
@@ -25855,7 +25878,7 @@ async function mount(card,root){
    .select('amount_ml,recorded_at')
    .eq('user_id',id)
    .order('recorded_at',{ascending:false})
-   .limit(100)
+   .limit(1000)
   );
 
   if(!list?.length)return empty(r);
@@ -25871,7 +25894,7 @@ async function mount(card,root){
    days[d]=(days[d]||0)+Number(x.amount_ml);
   });
 
-  Object.entries(days).forEach(([d,ml])=>
+  Object.entries(days).slice(0,60).forEach(([d,ml])=>
    row(r,date(d),[
     (ml/1000).toFixed(2)+' litri'
    ])
@@ -32354,7 +32377,7 @@ function sync(){
 
 }
 
-setInterval(sync,350);
+setInterval(()=>{if(!document.hidden)sync();},1000);
 
 console.info("FORGE V85 TRAINING + TITANIUM READY");
 
@@ -32890,7 +32913,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.29.5';
+ const version='2026.11.30.2';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
