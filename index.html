@@ -10097,6 +10097,11 @@ calculate();
 
 calculate();
 
+button(content,"Annulla allenamento",async()=>{
+if(!session||!confirm("Annullare questa sessione?"))return;
+const ok=await rpc("forge_v511_cancel",{p_session_id:session});if(ok!==true)throw Error("Annullamento non confermato.");
+session=null;workout=null;await home();message("Allenamento annullato.");
+});
 button(content,"Completa allenamento",async()=>{
 
 if(!rows.some(r=>r.saved)){
@@ -10616,14 +10621,12 @@ $("ftClock").textContent=
 [h,m,s].map(x=>String(x).padStart(2,"0")).join(":");
 }
 
+let forgeClockAnchor=0, forgeClockBase=0;
 function startClock(seconds=0,active=true){
-elapsed=Number(seconds)||0;
-running=active;
-clearInterval(timer);
-clock();
-timer=setInterval(()=>{
-if(running){elapsed++;clock();}
-},1000);
+elapsed=Math.max(0,Math.floor(Number(seconds)||0));
+forgeClockBase=elapsed;forgeClockAnchor=Date.now();running=active;
+clearInterval(timer);clock();
+timer=setInterval(()=>{if(running){elapsed=forgeClockBase+Math.max(0,Math.floor((Date.now()-forgeClockAnchor)/1000));clock();}},1000);
 }
 
 async function home(){
@@ -10641,14 +10644,15 @@ const current=await rpc("forge_v511_current");
 const active=Array.isArray(current)?current[0]:current;
 
 content.innerHTML="";
+if(!active?.session_id){running=false;clearInterval(timer);sessionId=null;elapsed=0;clock();}
 
 if(active?.session_id){
 sessionId=active.session_id;
 startClock(active.elapsed_seconds,
 active.session_status!=="paused");
 
-button("Riprendi allenamento in corso",
-()=>openDay(active.workout_day_id,null,true));
+button("Riprendi allenamento in corso",()=>openDay(active.workout_day_id,null,true));
+button("Annulla allenamento in corso",()=>cancelLiveSession());
 }
 
 button("Crea programma",createProgram);
@@ -10833,6 +10837,12 @@ content.appendChild(card);
 }
 }
 
+async function cancelLiveSession(){
+if(!sessionId||!confirm("Annullare questa sessione? Non sarà conteggiata come completata."))return;
+const ok=await rpc("forge_v511_cancel",{p_session_id:sessionId});
+if(ok!==true)throw Error("Annullamento non confermato.");
+running=false;clearInterval(timer);sessionId=null;elapsed=0;clock();await home();message("Allenamento annullato.");
+}
 async function openDay(dayId,programId,recover){
 
 const r=await db.from("forge_v4_workout_items")
@@ -10866,7 +10876,7 @@ button("Pausa",async()=>{
 await rpc("forge_v511_pause",{
 p_session_id:sessionId
 });
-running=false;
+startClock(elapsed,false);
 message("Allenamento in pausa.");
 });
 
@@ -10874,9 +10884,11 @@ button("Riprendi",async()=>{
 await rpc("forge_v511_resume",{
 p_session_id:sessionId
 });
-running=true;
+startClock(elapsed,true);
 message("Allenamento ripreso.");
 });
+
+button("Annulla allenamento",cancelLiveSession);
 
 for(const item of r.data){
 const card=document.createElement("div");
@@ -10987,11 +10999,12 @@ if(!effort) throw Error("Seleziona il feedback.");
 
 if(!confirm("Concludere l'allenamento?")) return;
 
-await rpc("forge_v511_finish",{
+const finishResult=await rpc("forge_v511_finish",{
 p_session_id:sessionId,
 p_effort:Number(effort),
 p_feedback:$("ftFeedback").value
 });
+if(finishResult===false)throw Error("Chiusura non confermata.");
 
 running=false;
 clearInterval(timer);
@@ -32961,14 +32974,13 @@ document.addEventListener(
 "visibilitychange",()=>{
 if(!document.hidden){
 install();
-syncClock();
 }
 }
 );
 
 install();
 
-setInterval(syncClock,1000);
+// Timer gestito esclusivamente da startClock; nessun secondo aggiornamento concorrente.
 
 console.info(
 "FORGE V88 TITANIUM TRAINING READY"
@@ -32992,7 +33004,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.30.7';
+ const version='2026.11.30.8';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
