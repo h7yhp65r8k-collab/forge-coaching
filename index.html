@@ -1077,6 +1077,16 @@ value.step=kind==='weight'?'0.1':'1';
 value.min='1';
 value.max=kind==='weight'?'500':'10000';
 
+const entryDate=document.createElement('input');
+entryDate.type='date';
+const todayKey=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+entryDate.max=entryDate.value=todayKey();
+entryDate.setAttribute('aria-label','Data registrazione');
+const entryTimestamp=()=>{
+ const d=entryDate.value;
+ if(!d||d>todayKey())throw Error('Seleziona una data valida, non futura.');
+ return d===todayKey()?new Date().toISOString():d+'T12:00:00Z';
+};
 const feedback=el('div','','status hidden');
 
 const save=button('Salva registrazione',async()=>{
@@ -1099,7 +1109,7 @@ try{
 const {error}=await db.from(c.table).insert({
 user_id:user.id,
 [c.field]:n,
-recorded_at:new Date().toISOString()
+recorded_at:entryTimestamp()
 });
 
 if(error)throw error;
@@ -1121,6 +1131,7 @@ save.disabled=false;
 add(
 root,
 el('h3',c.title),
+el('label','Data registrazione'),entryDate,
 value,
 save,
 feedback
@@ -10344,6 +10355,8 @@ const {data:sessions,error}=
 await client.from("forge_workout_sessions")
 .select("id")
 .eq("client_id",uid)
+.eq("status","completed")
+.eq("forge_excluded_from_stats",false)
 .order("started_at",{ascending:false})
 .limit(1);
 
@@ -10391,6 +10404,14 @@ if(data.length<500)break;
 offset+=500;
 }
 
+const eligible=new Set();
+const ids=[...new Set(rows.map(x=>x.session_id))];
+for(let i=0;i<ids.length;i+=100){
+ const {data,error}=await client.from("forge_workout_sessions").select("id").eq("client_id",uid).eq("status","completed").eq("forge_excluded_from_stats",false).in("id",ids.slice(i,i+100));
+ if(error)throw error;
+ for(const x of data)eligible.add(x.id);
+}
+rows=rows.filter(x=>eligible.has(x.session_id));
 if(token!==request)return;
 
 const groups={};
@@ -15990,6 +16011,17 @@ async function metric(root,kind){
  value.max=water?"10000":"500";
  value.step=water?"1":"0.1";
 
+ const entryDate=document.createElement('input');
+entryDate.type='date';
+const todayKey=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+entryDate.max=entryDate.value=todayKey();
+entryDate.setAttribute('aria-label','Data registrazione');
+const entryTimestamp=()=>{
+ const d=entryDate.value;
+ if(!d||d>todayKey())throw Error('Seleziona una data valida, non futura.');
+ return d===todayKey()?new Date().toISOString():d+'T12:00:00Z';
+};
+
  async function action(fn){
  if(busy||!alive())return;
  busy=true;
@@ -16019,7 +16051,7 @@ async function metric(root,kind){
  const {error}=await db.from(table).insert({
  user_id:account,
  [field]:n,
- recorded_at:new Date().toISOString()
+ recorded_at:entryTimestamp()
  });
  if(error)throw error;
  value.value="";
@@ -16043,7 +16075,7 @@ async function metric(root,kind){
  el("p","Obiettivo personale su questo dispositivo.","small")
  );
 
- main.append(heading,hero,settings);
+ main.append(heading,hero,settings,el("label","Data registrazione"),entryDate);
 
  if(water){
  const quick=el("div","","f23-quick");
@@ -25767,6 +25799,46 @@ async function mount(card,root){
   }
  });
 
+ tile('📊','Forge Performance',async r=>{
+  const controls=E('div'), out=E('div'); r.append(controls,out);
+  let revision=0;
+  const fmt=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2});
+  const day=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(d));
+  async function all(q){const a=[];for(let i=0;;i+=500){const b=await result(q.range(i,i+499));a.push(...b);if(b.length<500)return a;}}
+  async function show(mode){
+   const rev=++revision;out.textContent='Caricamento...';
+   try{
+    const today=day(new Date()), base=new Date(today+'T12:00:00Z');
+    if(mode==='week')base.setUTCDate(base.getUTCDate()-(base.getUTCDay()+6)%7);
+    if(mode==='month')base.setUTCDate(1);
+    const start=base.toISOString().slice(0,10);
+    let q=db.from('forge_workout_sessions').select('id,started_at').eq('client_id',id).eq('status','completed').eq('forge_excluded_from_stats',false).order('started_at',{ascending:false}).order('id');
+    if(mode==='session')q=q.limit(1);else q=q.gte('started_at',start+'T00:00:00+02:00');
+    let sessions=mode==='session'?await result(q):await all(q);
+    if(mode!=='session')sessions=sessions.filter(x=>day(x.started_at)>=start&&day(x.started_at)<=today);
+    const logs=[], muscles=[];
+    for(let i=0;i<sessions.length;i+=40){
+     if(rev!==revision)return;
+     const ids=sessions.slice(i,i+40).map(x=>x.id);
+     const [a,b]=await Promise.all([
+      all(db.from('forge_training_v6_set_logs').select('id,repetitions,load_kg,rir').eq('client_id',id).eq('completed',true).in('session_id',ids).order('id')),
+      all(db.from('forge_muscle_volume_v1').select('set_id,muscle_group,volume_kg').eq('client_id',id).in('session_id',ids).order('set_id'))]);
+     logs.push(...a);muscles.push(...b);
+    }
+    if(rev!==revision)return;
+    out.replaceChildren();if(!sessions.length){out.append(E('p','Nessun allenamento completato nel periodo.'));return;}
+    const total=logs.reduce((n,x)=>n+Number(x.repetitions||0)*Number(x.load_kg||0),0), reps=logs.reduce((n,x)=>n+Number(x.repetitions||0),0);
+    const rir=logs.filter(x=>x.rir!=null&&Number.isFinite(Number(x.rir)));
+    row(out,fmt(total)+' kg',[sessions.length+' allenamenti',logs.length+' serie completate',fmt(reps)+' ripetizioni','RIR medio: '+(rir.length?fmt(rir.reduce((n,x)=>n+Number(x.rir),0)/rir.length):'—'),'Cedimento (RIR 0, serie con RIR): '+(rir.length?fmt(100*rir.filter(x=>Number(x.rir)===0).length/rir.length)+'%':'—')]);
+    const groups=new Map(), seen=new Set();for(const x of muscles){if(seen.has(x.set_id))continue;seen.add(x.set_id);const k=x.muscle_group||'Da classificare';groups.set(k,(groups.get(k)||0)+Number(x.volume_kg||0));}
+    out.append(E('h3','Volume muscolare'));
+    for(const [k,v] of [...groups].sort((a,b)=>b[1]-a[1]))row(out,k,[fmt(v)+' kg']);
+    if(seen.size!==logs.length||Math.abs([...groups.values()].reduce((a,b)=>a+b,0)-total)>0.01)out.append(E('p','Attenzione: dettaglio muscolare non completamente riconciliato.','v52error'));
+   }catch(e){if(rev===revision)out.textContent='Dati non disponibili: '+e.message;}
+  }
+  for(const [m,label] of [['session','Ultima sessione'],['week','Settimana'],['month','Mese']])controls.append(btn(label,()=>show(m),'secondary'));
+  await show('week');
+ });
  tile('❤️','Forge Cardio',async r=>{await window.forgeV73Cardio(r,id,false);});
  tile('🏋️','Schede allenamento',async r=>{
   r.append(btn('Crea allenamento',()=>window.forgeV71OpenTraining(id,'blank')),btn('Importa allenamento PDF',()=>window.forgeV71OpenTraining(id,'import')));
@@ -32937,7 +33009,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.30.3';
+ const version='2026.11.30.4';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
