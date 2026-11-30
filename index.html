@@ -12966,6 +12966,20 @@ const quickText=E("textarea");quickText.rows=9;quickText.placeholder="Giorno 1\n
 const quick=group(editor,"Foglio bianco • scrivi o incolla");quick.open=true;quick.append(quickText);
 B(quick,"Trasforma in scheda multimediale",()=>{extracted.value=quickText.value;if(convertImport()){source="blank";filename=null;quickText.value="";}});
 editor.insertBefore(quick,title.previousElementSibling);
+async function openCreation(clientMode,pdfMode){
+ await initialize();
+ if(accountRole!=="admin")throw Error("Accesso riservato al coach.");
+ if(pdfMode){
+   pdfTarget.value="";
+   const outer=document.getElementById("f18-pdf");if(outer)outer.open=true;
+   importBox.open=true;importBox.scrollIntoView({block:"start"});
+   if(clientMode)pdfTarget.focus();else pdfTitle.focus();
+   return;
+ }
+ if((draftId||quickText.value.trim()||days.some(d=>d.exercises.some(x=>String(x.exercise_name||"").trim())))&&!confirm("Aprire una nuova scheda? Salva prima la bozza corrente."))return;
+ days=[{title:"Giorno 1",exercises:[blank()]}];draftId=null;linkedDocument=null;filename=null;source="blank";title.value="Nuova scheda";description.value="";quickText.value="";target.value="";renderEditor();openEditorDirect();
+ if(clientMode)target.focus();else title.focus();
+}
 function openEditorDirect(){const outer=document.getElementById("f18-editor");if(outer)outer.open=true;editor.open=true;quick.open=true;editor.scrollIntoView({block:"start"});}
 function prepareText(){if(!quickText.value.trim())return true;extracted.value=quickText.value;if(!convertImport())return false;source="blank";filename=null;quickText.value="";return true;}
 const resetButton=Array.from(editor.children).find(n=>n.tagName==="BUTTON"&&n.textContent==="Nuovo foglio bianco");if(resetButton)editor.insertBefore(resetButton,quick);
@@ -13005,9 +13019,14 @@ if(!data.length)
 E("p","Nessuna scheda disponibile.",programOutput);
 
 const personal=p=>!p.client_id||p.client_id===uid;
+function creationLinks(root,clientMode){
+ const actions=E("div",undefined,root,"forge-create-links");
+ B(actions,clientMode?"+ Crea scheda cliente":"+ Crea scheda personale",()=>openCreation(clientMode,false));
+ B(actions,"Importa PDF",()=>openCreation(clientMode,true),"secondary");
+}
 const personalRoot=accountRole==="admin"?group(programOutput,"I miei allenamenti"):programOutput;
 const clientsRoot=accountRole==="admin"?group(programOutput,"Schede clienti"):programOutput;
-if(accountRole==="admin"){personalRoot.open=true;clientsRoot.open=false;if(!data.some(personal))E("p","Nessuna scheda personale.",personalRoot);if(!data.some(p=>!personal(p)))E("p","Nessuna scheda cliente.",clientsRoot);}
+if(accountRole==="admin"){personalRoot.open=true;clientsRoot.open=false;creationLinks(personalRoot,false);creationLinks(clientsRoot,true);if(!data.some(personal))E("p","Nessuna scheda personale.",personalRoot);if(!data.some(p=>!personal(p)))E("p","Nessuna scheda cliente.",clientsRoot);}
 data.forEach(p=>{
 const groupRoot=personal(p)?personalRoot:clientsRoot;
 const box=E("div",undefined,groupRoot,"f17-row");
@@ -13400,8 +13419,13 @@ window.forgeV71OpenTraining=async function(clientId,mode){
 /* INTEGRAZIONE CON ALLENAMENTO ESISTENTE */
 
 let initializedUser=null;
-
-async function initialize(){
+let initializationPending=null;
+function initialize(){
+ if(initializationPending)return initializationPending;
+ initializationPending=initializeOnce().finally(()=>{initializationPending=null;});
+ return initializationPending;
+}
+async function initializeOnce(){
 await account();
 
 editor.style.display=
@@ -32913,7 +32937,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.30.2';
+ const version='2026.11.30.3';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
