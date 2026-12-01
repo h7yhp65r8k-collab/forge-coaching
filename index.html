@@ -392,6 +392,12 @@ function forgeClientMetricChart(root,list,kind){
  for(const [p,t] of [['day','Giorni'],['week','Settimane'],['month','Mesi']]){const b=button(t,()=>draw(p),'secondary');b.dataset.metricPeriod=p;filters.append(b);}draw('day');
 }
 
+function forgeSessionDisplay(s){
+ const n=s.duration_seconds==null?NaN:Number(s.duration_seconds);
+ const duration=Number.isFinite(n)&&n>=0?`${Math.floor(n/3600)}h ${String(Math.floor(n%3600/60)).padStart(2,'0')}m ${String(Math.floor(n%60)).padStart(2,'0')}s`:'Non registrata';
+ const feedback=String(s.client_feedback??'').trim();
+ return {duration,feedback:feedback||'Non registrato'};
+}
 function forgeSetBlocks(x){
  const a=Array.isArray(x.set_plan)?x.set_plan:[];
  return a.length?a:[{sets:x.sets||1,repetitions:x.repetitions||'10',load_kg:x.load_kg,rest_seconds:x.rest_seconds,rir:x.rir}];
@@ -13003,11 +13009,16 @@ function creationLinks(root,clientMode){
  B(actions,clientMode?"+ Crea scheda cliente":"+ Crea scheda personale",()=>openCreation(clientMode,false));
  B(actions,"Importa PDF",()=>openCreation(clientMode,true),"secondary");
 }
-const personalRoot=accountRole==="admin"?group(programOutput,"I miei allenamenti"):programOutput;
-const clientsRoot=accountRole==="admin"?group(programOutput,"Schede clienti"):programOutput;
+const personalRoot=accountRole==="admin"?group(programOutput,"Archivio personale"):programOutput;
+const clientsRoot=accountRole==="admin"?group(programOutput,"Archivio clienti • per nominativo"):programOutput;
 if(accountRole==="admin"){personalRoot.open=true;clientsRoot.open=false;creationLinks(personalRoot,false);creationLinks(clientsRoot,true);if(!data.some(personal))E("p","Nessuna scheda personale.",personalRoot);if(!data.some(p=>!personal(p)))E("p","Nessuna scheda cliente.",clientsRoot);}
+const clientGroups=new Map();
 data.forEach(p=>{
-const groupRoot=personal(p)?personalRoot:clientsRoot;
+let groupRoot=personal(p)?personalRoot:clientsRoot;
+if(accountRole==="admin"&&!personal(p)){
+ if(!clientGroups.has(p.client_id)){const g=group(clientsRoot,names.get(p.client_id)||"Cliente • "+p.client_id);g.classList.add("forge-client-archive");clientGroups.set(p.client_id,g);}
+ groupRoot=clientGroups.get(p.client_id);
+}
 const box=E("div",undefined,groupRoot,"f17-row");
 E("h3",p.title,box);
 if(accountRole==="admin"&&!personal(p))E("p","Cliente: "+(names.get(p.client_id)||"Cliente non in elenco"),box);
@@ -13170,7 +13181,7 @@ rows(c.from("forge_training_master_progression_v2")
 .order("training_date")),
 
 rows(c.from("forge_workout_sessions")
-.select("id,started_at,finished_at,status,forge_excluded_from_stats")
+.select("id,started_at,finished_at,status,forge_excluded_from_stats,duration_seconds,client_feedback,perceived_effort")
 .eq("status","completed")
 .eq("client_id",person)
 .not("finished_at","is",null)
@@ -13316,6 +13327,9 @@ E("p",new Date(s.started_at)
 hour:"2-digit",minute:"2-digit"
 }),row);
 
+const display=forgeSessionDisplay(s);
+E("p","⏱ Durata: "+display.duration,row);
+E("p","Feedback: "+display.feedback,row);
 E("p",s.forge_excluded_from_stats?
 "Escluso dalle statistiche":"Allenamento concluso",row);
 
@@ -25805,10 +25819,14 @@ async function mount(card,root){
     if(mode==='week')base.setUTCDate(base.getUTCDate()-(base.getUTCDay()+6)%7);
     if(mode==='month')base.setUTCDate(1);
     const start=base.toISOString().slice(0,10);
-    let q=db.from('forge_workout_sessions').select('id,started_at').eq('client_id',id).eq('status','completed').eq('forge_excluded_from_stats',false).order('started_at',{ascending:false}).order('id');
+    let q=db.from('forge_workout_sessions').select('id,started_at,duration_seconds,client_feedback,perceived_effort').eq('client_id',id).eq('status','completed').eq('forge_excluded_from_stats',false).order('started_at',{ascending:false}).order('id');
     if(mode==='session')q=q.limit(1);else q=q.gte('started_at',new Date(base.getTime()-36*3600000).toISOString());
     let sessions=mode==='session'?await result(q):await all(q);
     if(mode!=='session')sessions=sessions.filter(x=>day(x.started_at)>=start&&day(x.started_at)<=today);
+    if(rev!==revision)return;
+    out.replaceChildren();
+    const sessionList=E('div','','forge-session-list');out.append(sessionList);
+    for(const session of sessions){const v=forgeSessionDisplay(session);const card=E('div','','forge-muscle-card');card.append(E('strong',new Date(session.started_at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})),E('p','⏱ Durata: '+v.duration),E('p','Feedback: '+v.feedback));sessionList.append(card);}
     const logs=[], muscles=[];
     for(let i=0;i<sessions.length;i+=40){
      if(rev!==revision)return;
@@ -25819,7 +25837,7 @@ async function mount(card,root){
      logs.push(...a);muscles.push(...b);
     }
     if(rev!==revision)return;
-    out.replaceChildren();if(!sessions.length){out.append(E('p','Nessun allenamento completato nel periodo.'));return;}
+    if(!sessions.length){out.append(E('p','Nessun allenamento completato nel periodo.'));return;}
     const total=logs.reduce((n,x)=>n+Number(x.repetitions||0)*Number(x.load_kg||0),0), reps=logs.reduce((n,x)=>n+Number(x.repetitions||0),0);
     const rir=logs.filter(x=>x.rir!=null&&Number.isFinite(Number(x.rir)));
     const hero=E('div','','forge-client-perf-hero');hero.append(E('p','TONNELLAGGIO TOTALE'),E('strong',fmt(total)+' kg'));out.append(hero);
@@ -25829,10 +25847,10 @@ async function mount(card,root){
     out.append(E('h3','Volume muscolare'));
     const max=Math.max(1,...groups.values());for(const [k,v] of [...groups].sort((a,b)=>b[1]-a[1])){const card=E('div','','forge-muscle-card');card.append(E('strong',k),E('p',fmt(v)+' kg'));const track=E('div','','forge-muscle-track'),bar=E('div','','forge-muscle-bar');bar.style.width=Math.max(0,Math.min(100,v/max*100))+'%';track.append(bar);card.append(track);out.append(card);}
     if(seen.size!==logs.length||Math.abs([...groups.values()].reduce((a,b)=>a+b,0)-total)>0.01)out.append(E('p','Attenzione: dettaglio muscolare non completamente riconciliato.','v52error'));
-   }catch(e){if(rev===revision)out.textContent='Dati non disponibili: '+e.message;}
+   }catch(e){if(rev===revision)out.append(E('p','Dati performance non disponibili: '+e.message,'v52error'));}
   }
   for(const [m,label] of [['session','Ultima sessione'],['week','Settimana'],['month','Mese']])controls.append(btn(label,()=>show(m),'secondary'));
-  await show('week');
+  await show('session');
  });
  tile('❤️','Forge Cardio',async r=>{await window.forgeV73Cardio(r,id,false);});
  tile('🏋️','Schede allenamento',async r=>{
@@ -33004,7 +33022,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.11.30.8';
+ const version='2026.12.01.3';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33024,6 +33042,13 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 <style id="forge-release-6">
 #sectionContent .forge-date-box{display:block!important;border:1px solid #a68a50;border-radius:14px;padding:12px;margin:12px 0;background:#1d1b18}#sectionContent .forge-date-box input[type=date]{display:block!important;width:100%!important;min-height:44px;color:#fff;color-scheme:dark} .forge-date-actions,.forge-client-perf-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.forge-client-perf-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.forge-client-perf-filters button{font-size:11px;padding:10px 3px}.forge-client-perf-hero{padding:18px 8px;text-align:center;border:1px solid #a68a50;border-radius:16px;background:linear-gradient(145deg,#32291c,#101115)}.forge-client-perf-hero strong{font-size:clamp(25px,8vw,42px);color:#e9c675}.forge-muscle-card,.forge-create-unified{padding:12px;border:1px solid #665331;border-radius:12px;margin:8px 0;background:#15161a}.forge-muscle-track{height:9px;background:#303036;border-radius:9px;overflow:hidden}.forge-muscle-bar{height:100%;background:linear-gradient(90deg,#98743b,#f0d28b)}#sectionContent .forge-weight-elite .f23-center{border:2px solid #a68a50;background:linear-gradient(145deg,#392c1b,#101115);padding:24px 12px}#sectionContent .forge-weight-elite .f23-number{font-size:48px;color:#e9c675}#sectionContent .forge-weight-elite .chart{min-height:190px}
+</style>
+<style id="forge-release-20261201-3">
+#forge17 .forge-editor-body .f17-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:center!important;gap:6px 8px!important}
+#forge17 .forge-editor-body .f17-grid > label{grid-column:1!important;margin:0!important;overflow-wrap:anywhere;line-height:1.2}
+#forge17 .forge-editor-body .f17-grid > input{grid-column:2!important;margin:0!important;min-width:0!important;padding:8px!important}
+#forge17 .forge-client-archive{border:1px solid #80683d;border-radius:12px;padding:8px;margin:8px 0}
+.forge-session-list p{margin:6px 0;color:#f5f5f5;font-size:15px;white-space:normal;overflow-wrap:anywhere}
 </style>
 </body>
 </html>
