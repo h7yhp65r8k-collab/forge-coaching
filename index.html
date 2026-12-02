@@ -488,8 +488,8 @@ if(remaining.trim()){const p=document.createElement("p");p.textContent=remaining
 for(const u of [...new Set(valid)]){const a=document.createElement("a");a.href=u;a.target="_blank";a.rel="noopener noreferrer";a.textContent="▶ Video esercizio";a.style.cssText="display:block;margin:8px 0;color:#d6b45e";parent.append(a);}
 }
 </script>
-<style>#forge17 .forge-direct-steppers{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}#forge17 .forge-direct-steppers button{min-width:0;width:100%;padding:10px 2px;font-size:12px;margin:0;white-space:nowrap}</style>
-<style>#forge17 .f17-extra-block{border-top:1px solid #8d713e;padding:10px 0;margin-top:10px}#forge17 .forge-direct-steppers{grid-template-columns:repeat(3,minmax(0,1fr))!important}</style>
+<style>#forge17 .forge-direct-steppers{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px;margin:8px 0}#forge17 .forge-direct-steppers button{min-width:0;width:100%;padding:10px 2px;font-size:12px;margin:0;white-space:nowrap}</style>
+<style>#forge17 .f17-extra-block{border-top:1px solid #8d713e;padding:10px 0;margin-top:10px}</style>
 <style id="forge-unified-20261130">
 .forge-metric-elite .stat,.forge-kpis .stat{min-width:0;padding:10px;border-color:#8b7446;background:linear-gradient(145deg,#25272b,#111216);border-radius:12px}.forge-metric-elite .stat strong,.forge-kpis .stat strong{font-size:clamp(16px,4.5vw,22px);overflow-wrap:anywhere}.forge-metric-elite .chart{border-color:#8b7446}.forge-metric-elite .filters button{min-width:0;font-size:11px}.forge-create-links{display:grid;grid-template-columns:1fr 1fr;gap:6px}.forge-create-links button{min-width:0;white-space:normal}.forge-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#forge17 input,#forge17 select{min-width:0}#forge17 textarea{max-width:100%}
 </style>
@@ -644,6 +644,8 @@ let user=null;
 let role='client';
 let active='';
 let period='day';
+let forgeMetricRows=null;
+let forgeMetricRequest=0;
 
 let resetting=false;
 let resetReady=false;
@@ -1099,6 +1101,7 @@ const c=metrics[kind];
 const root=$('sectionContent');
 
 period=kind==='weight'?'entry':'day';
+forgeMetricRows=null;
 
 root.replaceChildren();
 
@@ -1152,6 +1155,7 @@ value.value='';
 feedback.textContent='Registrazione salvata.';
 feedback.className='status success';
 
+forgeMetricRows=null;
 await loadMetric(kind);
 
 }catch(e){
@@ -1412,6 +1416,7 @@ async function loadMetric(kind){
 const s=serial;
 const c=metrics[kind];
 const p=period;
+const request=++forgeMetricRequest;
 
 const root=$('metricHistory');
 if(!root)return;
@@ -1420,16 +1425,16 @@ root.textContent='Caricamento...';
 
 try{
 
-const {data,error}=await db.from(c.table)
+const {data,error}=forgeMetricRows?{data:forgeMetricRows,error:null}:await db.from(c.table)
 .select('*')
 .eq('user_id',user.id)
 .order('recorded_at',{ascending:false})
 .limit(1000);
 
 if(error)throw error;
-if(s!==serial)return;
+if(s!==serial||request!==forgeMetricRequest)return;
 
-const rows=data||[];
+const rows=data||[];forgeMetricRows=rows;
 const points=groupMetric(rows,kind,p);
 
 document.querySelectorAll('[data-period]')
@@ -1550,7 +1555,7 @@ fmt(r[c.field],2)+' '+c.unit,
 }
 
 }catch(e){
-
+if(s!==serial||request!==forgeMetricRequest)return;
 root.replaceChildren(
 el('div',friendly(e),'status error')
 );
@@ -12671,7 +12676,7 @@ c.from("forge_workout_drafts_v2")
 data.forEach(d=>{
 B(draftList,d.title,()=>{
 draftId=d.id;
-archiveScope=d.archive_scope|| (d.client_id?"clients":"personal");
+archiveScope=d.archive_scope|| (d.client_id?"clients":"personal");scopePicker.value=archiveScope;
 title.value=d.title;
 description.value=d.description||"";
 target.value=d.client_id||"";
@@ -12978,15 +12983,16 @@ editor.insertBefore(importBox,title.previousElementSibling);
 async function openCreation(clientMode,pdfMode){
  await initialize();
  if(accountRole!=="admin")throw Error("Accesso riservato al coach.");
- archiveScope=clientMode?"clients":"personal";
+ if(!pdfMode&&(draftId||quickText.value.trim()||days.some(d=>d.exercises.some(x=>String(x.exercise_name||"").trim())))&&!confirm("Aprire una nuova scheda? Salva prima la bozza corrente."))return;
+ archiveScope=clientMode?"clients":"personal";scopePicker.value=archiveScope;
  if(pdfMode){
+   if(!clientMode)target.value="";
    pdfTarget.value=target.value;
    const outer=document.getElementById("f18-editor");if(outer)outer.open=true;
    importBox.open=true;importBox.scrollIntoView({block:"start"});
    fileInput.focus();
    return;
  }
- if((draftId||quickText.value.trim()||days.some(d=>d.exercises.some(x=>String(x.exercise_name||"").trim())))&&!confirm("Aprire una nuova scheda? Salva prima la bozza corrente."))return;
  days=[{title:"Giorno 1",exercises:[blank()]}];draftId=null;linkedDocument=null;filename=null;source="blank";title.value="Nuova scheda";description.value="";quickText.value="";target.value="";renderEditor();openEditorDirect();
  if(clientMode)target.focus();else title.focus();
 }
@@ -13027,7 +13033,7 @@ const data=await rows(q);
 
 programOutput.replaceChildren();
 
-if(!data.length)
+if(!data.length&&accountRole!=="admin")
 E("p","Nessuna scheda disponibile.",programOutput);
 
 const personal=p=>!p.client_id||p.client_id===uid;
@@ -13047,7 +13053,7 @@ if(accountRole==="admin"){
  if(!drafts.length)E("p","Nessun modello non assegnato.",templates);
  for(const d of drafts){const card=E("div",undefined,templates,"f17-row");E("h3",d.title,card);B(card,"Apri copia e assegna",()=>{draftId=null;archiveScope="clients";title.value=d.title;description.value=d.description||"";target.value="";source=d.source_type||"blank";filename=d.source_filename||null;linkedDocument=null;days=JSON.parse(JSON.stringify(d.content));quickText.value="";renderEditor();openEditorDirect();});}
 }
-if(accountRole==="admin"){personalRoot.open=true;clientsRoot.open=false;creationLinks(personalRoot,false);creationLinks(clientsRoot,true);if(!data.some(personal))E("p","Nessuna scheda personale.",personalRoot);if(!data.some(p=>!personal(p)))E("p","Nessuna scheda cliente.",clientsRoot);}
+if(accountRole==="admin"){personalRoot.open=false;clientsRoot.open=false;creationLinks(personalRoot,false);creationLinks(clientsRoot,true);if(!data.some(personal))E("p","Nessuna scheda personale.",personalRoot);if(!data.some(p=>!personal(p)))E("p","Nessuna scheda cliente.",clientsRoot);}
 const clientGroups=new Map();
 data.forEach(p=>{
 let groupRoot=personal(p)?personalRoot:clientsRoot;
@@ -13791,8 +13797,8 @@ menu,
 const programs=createGroup(
 menu,
 "f18-programs",
-"Archivi allenamenti",
-"Archivio personale · Archivio clienti"
+"Le mie schede / Schede clienti",
+"Due archivi separati · Modelli da assegnare"
 );
 
 const pdf=make("details");pdf.id="f18-pdf";pdf.append(make("summary","Documenti PDF originali"));editor.append(pdf);
@@ -13813,6 +13819,7 @@ menu,
 
 if(typeof role!=="undefined"&&role==="admin"){
  const feedback=createGroup(menu,"f18-feedback","Feedback clienti","Durata, difficoltà e ultime sessioni");
+ feedback.parentElement.querySelector("summary").setAttribute("aria-label","Feedback clienti");
  const output=make("div"); const reload=make("button","Aggiorna feedback");feedback.append(reload,output);
  let busy=false;
  async function refreshFeedback(){
@@ -13822,8 +13829,8 @@ if(typeof role!=="undefined"&&role==="admin"){
    const [a,b]=await Promise.all([db.from("forge_workout_sessions").select("id,client_id,started_at,duration_seconds,client_feedback,perceived_effort").eq("status","completed").eq("forge_excluded_from_stats",false).eq("forge_feedback_hidden",false).neq("client_id",user.id).order("started_at",{ascending:false}).limit(30),db.from("profiles").select("id,full_name,email")]);
    if(a.error)throw a.error;if(b.error)throw b.error;if(!output.isConnected)return;
    const names=new Map((b.data||[]).map(p=>[p.id,p.full_name||p.email]));output.replaceChildren();
-   for(const x of a.data||[]){const card=make("div","","item"),v=forgeSessionDisplay(x);card.append(make("strong",names.get(x.client_id)||"Cliente"),make("p",dt(x.started_at)),make("p","⏱ "+v.duration),make("p",v.feedback));const remove=make("button","Rimuovi feedback","secondary");remove.onclick=async()=>{if(!confirm("Nascondere questo feedback? Lo storico e le statistiche restano invariati."))return;remove.disabled=true;try{const r=await db.rpc("forge_hide_feedback_v1",{p_session_id:x.id});if(r.error)throw r.error;if(r.data!==true)throw Error("Rimozione non confermata");card.remove();if(!output.children.length)output.textContent="Nessun feedback disponibile.";}catch(e){alert(e.message||String(e));remove.disabled=false;}};card.append(remove);output.append(card);}
-   if(!a.data?.length)output.textContent="Nessun allenamento disponibile.";
+   for(const x of a.data||[]){const card=make("div","","item"),v=forgeSessionDisplay(x);card.append(make("strong",names.get(x.client_id)||"Cliente"),make("p",dt(x.started_at)),make("p","⏱ "+v.duration),make("p",v.feedback));const remove=make("button","Elimina feedback","secondary");remove.onclick=async()=>{if(!confirm("Nascondere questo feedback? Lo storico e le statistiche restano invariati."))return;remove.disabled=true;try{const r=await db.rpc("forge_hide_feedback_v1",{p_session_id:x.id});if(r.error)throw r.error;if(r.data!==true)throw Error("Rimozione non confermata");card.remove();if(!output.children.length)output.textContent="Nessun feedback disponibile.";}catch(e){alert(e.message||String(e));remove.disabled=false;}};card.append(remove);output.append(card);}
+   if(!a.data?.length)output.textContent="Nessun feedback disponibile.";
   }catch(e){output.textContent=e.message||String(e);}finally{busy=false;reload.disabled=false;}
  }
  reload.onclick=refreshFeedback;feedback.parentElement.addEventListener("toggle",()=>{if(feedback.parentElement.open)refreshFeedback();});
@@ -14145,7 +14152,7 @@ console.warn("Forge V18:",e);
 
 const observer=new MutationObserver(schedule);
 
-observer.observe(document.body,{
+observer.observe($("sectionContent"),{
 childList:true,
 subtree:true,
 attributes:false
@@ -15488,8 +15495,8 @@ console.info("FORGE TRAINING V21 caricato");
   flex-direction:column;
   justify-content:center;
   align-items:flex-start;
-  min-height:78px;
-  padding:14px 32px 14px 72px!important;
+  min-height:60px!important;
+  padding:8px 28px 8px 58px!important;
   margin:0!important;
   color:#e9c675!important;
   font-size:16px!important;
@@ -15508,9 +15515,9 @@ console.info("FORGE TRAINING V21 caricato");
   left:13px;
   top:50%;
   transform:translateY(-50%);
-  width:44px;
-  height:44px;
-  border-radius:12px;
+  width:34px;
+  height:34px;
+  border-radius:9px;
   background-color:#30271b;
   background-repeat:no-repeat;
   background-position:center;
@@ -25306,7 +25313,7 @@ return;
 mount(root);
 }
 
-forgeUiEvery(refresh,800,/^(forge clients|i miei clienti|forge client manager)$/i);
+forgeUiEvery(refresh,1800,/^(forge clients|i miei clienti|forge client manager)$/i);
 refresh();
 
 console.log('FORGE ACCESS CONTROL V51 ACTIVE');
@@ -26190,7 +26197,7 @@ function refresh(){
  mount(card,root);
 }
 
-forgeUiEvery(refresh,800,/^(forge clients|i miei clienti|forge client manager)$/i);
+forgeUiEvery(refresh,1800,/^(forge clients|i miei clienti|forge client manager)$/i);
 refresh();
 
 console.log('FORGE CLIENTS V52 ACTIVE');
@@ -26467,7 +26474,7 @@ async function refresh(force=false){
 
 }
 
-setInterval(()=>refresh(),5000);
+forgeUiEvery(()=>refresh(),5000);
 
 document.addEventListener(
  'visibilitychange',()=>{
@@ -26493,8 +26500,8 @@ console.log('FORGE ACCESS CONTROL V55.2 ACTIVE');
  background:#101014!important;
 }
 #forgeV52 .v52head{
- gap:12px!important;
- margin-bottom:12px!important;
+ gap:8px!important;
+ margin-bottom:8px!important;
 }
 #forgeV52 .v52avatar{
  width:56px!important;
@@ -26512,8 +26519,8 @@ console.log('FORGE ACCESS CONTROL V55.2 ACTIVE');
  gap:7px!important;
 }
 #forgeV52 .v52tile{
- min-height:65px!important;
- padding:9px!important;
+ min-height:52px!important;
+ padding:6px!important;
  font-size:12px!important;
  border-radius:12px!important;
 }
@@ -26528,8 +26535,8 @@ console.log('FORGE ACCESS CONTROL V55.2 ACTIVE');
  display:none!important;
 }
 .f56-summary{
- padding:14px;
- margin:10px 0;
+ padding:9px;
+ margin:7px 0;
  border:1px solid #796238;
  border-radius:14px;
  background:linear-gradient(135deg,#211d15,#111114);
@@ -26555,7 +26562,7 @@ console.log('FORGE ACCESS CONTROL V55.2 ACTIVE');
  background:#101014;
  border:1px solid #403727;
  border-radius:10px;
- padding:10px;
+ padding:7px;
 }
 .f56-metric small{
  display:block;
@@ -28068,9 +28075,7 @@ async function openCenter(){
 
 bell.onclick=openCenter;
 
-setInterval(()=>{
- count().catch(console.warn);
-},5000);
+forgeUiEvery(()=>count(),15000);
 
 window.addEventListener('focus',()=>{
  count().catch(console.warn);
@@ -28249,7 +28254,7 @@ async function refresh(force=false){
  }
 }
 
-setInterval(()=>refresh(),1500);
+forgeUiEvery(()=>refresh(),1500);
 
 window.addEventListener('focus',()=>{
  refresh(true);
@@ -30099,7 +30104,7 @@ function refresh(){
 
 }
 
-forgeUiEvery(refresh,1000);
+forgeUiEvery(refresh,2500,/^(forge clients|i miei clienti|forge client manager)$/i);
 refresh();
 
 console.log('FORGE CHECK V68 ACTIVE');
@@ -30749,10 +30754,8 @@ function mount(){
  studio.prepend(box);
 }
 
-setInterval(()=>{
- try{mount();}
- catch(e){console.warn('Forge V79',e);}
-},800);
+forgeUiEvery(mount,2000);
+mount();
 
 })();
 </script>
@@ -30943,10 +30946,8 @@ function apply(){
  studio.prepend(box);
 }
 
-setInterval(()=>{
- try{apply();}
- catch(e){console.warn('Forge V80',e);}
-},800);
+forgeUiEvery(apply,2000);
+apply();
 
 })();
 </script>
@@ -33032,7 +33033,7 @@ html:root body #app #mainNav button:active {transform:none!important;}
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.01.7';
+ const version='2026.12.02.2';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33061,6 +33062,6 @@ html:root body #app #mainNav button:active {transform:none!important;}
 #forge17 .forge-client-archive{border:1px solid #80683d;border-radius:12px;padding:8px;margin:8px 0}
 .forge-session-list p{margin:6px 0;color:#f5f5f5;font-size:15px;white-space:normal;overflow-wrap:anywhere}
 </style>
-<style id="forge-productivity-4">#forge18-menu > details > summary{min-height:76px!important;padding-top:12px!important;padding-bottom:12px!important}#forge18-menu > details{margin:8px 0!important}#f18-feedback > summary{color:#e9c675}#f18-feedback .item p{margin:5px 0;overflow-wrap:anywhere}#forge18-menu .f18-content{min-width:0}</style>
+
 </body>
 </html>
