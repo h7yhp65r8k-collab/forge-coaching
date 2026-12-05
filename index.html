@@ -12651,16 +12651,16 @@ renderEditor();
 
 B(editor,"Nuovo foglio bianco",async()=>{if((draftId||quickText.value.trim()||days.some(d=>d.exercises.some(x=>String(x.exercise_name||"").trim())))&&!confirm("Iniziare una nuova bozza?"))return;resetEditor(archiveScope);title.focus();});
 
-let archiveScope="personal";let editingArchiveModel=false;
-function resetEditor(scope=archiveScope){draftId=null;editingArchiveModel=false;source="blank";filename=null;linkedDocument=null;days=[{title:"Giorno 1",exercises:[blank()]}];title.value="Nuova scheda";description.value="";target.value="";quickText.value="";extracted.value="";fileInput.value="";pdfTitle.value="";pdfTarget.value="";weeks.value=6;activate.checked=true;importBox.open=false;quick.open=false;importReview.value="";reviewBox.open=false;reviewBox.hidden=true;archiveScope=scope;scopePicker.value=scope;renderEditor();}
+let archiveScope="personal";let editingArchiveModel=false;let assignmentDraftId=null;
+function resetEditor(scope=archiveScope){draftId=null;assignmentDraftId=null;editingArchiveModel=false;source="blank";filename=null;linkedDocument=null;days=[{title:"Giorno 1",exercises:[blank()]}];title.value="Nuova scheda";description.value="";target.value="";quickText.value="";extracted.value="";fileInput.value="";pdfTitle.value="";pdfTarget.value="";weeks.value=6;activate.checked=true;importBox.open=false;quick.open=false;importReview.value="";reviewBox.open=false;reviewBox.hidden=true;archiveScope=scope;scopePicker.value=scope;renderEditor();}
 async function returnToArchive(scope){resetEditor(scope);const menu=document.getElementById("forge18-menu");if(menu?.dataset.workspace&&menu.dataset.workspace!==scope){forgeOpenTrainingWorkspace(scope==="clients"?"client-archive":"personal-archive");return;}const outer=document.getElementById("f18-editor");const archive=document.getElementById("f18-programs");if(outer)outer.open=false;editor.open=false;if(archive)archive.open=true;programs.open=true;await loadPrograms();const root=programOutput.querySelector('[data-forge-archive="'+scope+'"]');if(root){root.open=true;root.scrollIntoView({block:"start"});}}
-async function saveDraft(asTemplate=false){
+async function saveDraft(asTemplate=false,content=null){
 await account();
 
 draftId=await rpc(
 "forge_save_workout_draft_v2",{
 p_title:title.value,
-p_content:validated(),
+p_content:content||validated(),
 p_client_id:asTemplate?null:(target.value||null),
 p_source_type:source,
 p_description:description.value||null,
@@ -12672,7 +12672,7 @@ const scopeResult=await rpc("forge_set_draft_scope_v1",{p_draft_id:draftId,p_sco
 return draftId;
 }
 
-E("label","Destinazione della bozza",editor);const scopePicker=E("select",undefined,editor);scopePicker.append(new Option("Archivio personale","personal"),new Option("Archivio clienti","clients"));scopePicker.addEventListener("change",()=>{archiveScope=scopePicker.value;});
+E("label","Destinazione della bozza",editor);const scopePicker=E("select",undefined,editor);scopePicker.append(new Option("Archivio personale","personal"),new Option("Archivio protocolli clienti","clients"));scopePicker.addEventListener("change",()=>{archiveScope=scopePicker.value;});
 B(editor,"Salva bozza nell’archivio",async()=>{
 if(!prepareText())return;
 archiveScope=target.value?"clients":scopePicker.value;
@@ -12687,9 +12687,15 @@ if(!person)target.value="";
 archiveScope=person?"clients":"personal";
 if(!prepareText())return;
 if(!confirm(person?"Assegnare la scheda al cliente?":"Salvare nei miei allenamenti?"))return;
-// Publishing from a saved archive model creates a separate copy; the model stays reusable.
-if(editingArchiveModel){draftId=null;editingArchiveModel=false;}
-const id=await saveDraft();
+// Keep the reusable client model separate from the published assignment.
+const content=validated();
+let id;
+if(person){
+ await saveDraft(true,content);editingArchiveModel=true;
+ const modelId=draftId;
+ try{draftId=assignmentDraftId;id=await saveDraft(false,content);assignmentDraftId=id;}
+ finally{draftId=modelId;}
+}else{if(editingArchiveModel){draftId=null;editingArchiveModel=false;}id=await saveDraft(false,content);}
 
 const program=await rpc(
 "forge_publish_workout_draft_v2",{
@@ -12697,8 +12703,10 @@ p_draft_id:id,
 p_activate:activate.checked,
 p_duration_weeks:Number(weeks.value)||null
 });
-if(linkedDocument){await rpc("forge_link_pdf_program_v2",{p_document_id:linkedDocument,p_program_id:program,p_source_type:"pdf_import"});}
-alert("Scheda pubblicata.");await returnToArchive(archiveScope);
+if(!program)throw Error("Pubblicazione non confermata.");
+assignmentDraftId=null;
+if(linkedDocument){try{await rpc("forge_link_pdf_program_v2",{p_document_id:linkedDocument,p_program_id:program,p_source_type:"pdf_import"});}catch(e){alert("Scheda pubblicata; collegamento al PDF non confermato: "+e.message);await returnToArchive(archiveScope);return;}}
+alert(person?"Scheda assegnata. Protocollo conservato nell’archivio.":"Scheda pubblicata.");await returnToArchive(archiveScope);
 }
 B(editor,"Salva nei miei allenamenti",()=>publishSimple(false));
 B(editor,"Assegna al cliente selezionato",()=>publishSimple(true));
@@ -12994,54 +13002,123 @@ else
 q=q.eq("client_id",uid);
 
 const data=await rows(q);
-
 programOutput.replaceChildren();
-
-if(!data.length&&accountRole!=="admin")
-E("p","Nessuna scheda disponibile.",programOutput);
-
+if(!data.length&&accountRole!=="admin")E("p","Nessuna scheda disponibile.",programOutput);
 const personal=p=>!p.client_id||p.client_id===uid;
 const names=new Map(Array.from(target.options,o=>[o.value,o.textContent]));
-function creationLinks(root,clientMode){
- const actions=E("div",undefined,root,"forge-create-links");
- B(actions,clientMode?"+ Crea scheda cliente":"+ Crea scheda personale",()=>openCreation(clientMode,false));
- B(actions,"Importa PDF",()=>openCreation(clientMode,true),"secondary");
-}
+const clientName=id=>names.get(id)||"Cliente non in elenco";
 const personalRoot=accountRole==="admin"?group(programOutput,"Archivio personale"):programOutput;
-const clientsRoot=accountRole==="admin"?group(programOutput,"Archivio clienti"):programOutput;
-if(accountRole==="admin"){
- const templates=group(clientsRoot,"Bozze e modelli clienti");templates.open=true;
- const allDrafts=await rows(c.from("forge_workout_drafts_v2").select("*").eq("owner_id",uid).eq("status","draft").order("created_at",{ascending:false}));
- const draftScope=d=>d.client_id?"clients":d.archive_scope||"personal";
- function showDraft(d,root){const card=E("div",undefined,root,"f17-row");E("h3",d.title,card);if(d.client_id)E("p","Bozza associata a: "+(names.get(d.client_id)||"Cliente"),card);const open=(copy)=>{if((draftId||quickText.value.trim()||days.some(y=>y.exercises.some(x=>String(x.exercise_name||"").trim())))&&!confirm("Sostituire la scheda aperta?"))return;resetEditor(draftScope(d));draftId=copy?null:d.id;editingArchiveModel=!copy;title.value=d.title;description.value=d.description||"";target.value="";source=d.source_type||"blank";filename=d.source_filename||null;days=JSON.parse(JSON.stringify(d.content));renderEditor();openEditorDirect();};B(card,"Modifica bozza",()=>open(false));B(card,"Apri copia e assegna",()=>open(true),"secondary");B(card,"Elimina bozza",async()=>{if(!confirm("Eliminare solo questo modello? Le schede già assegnate non saranno toccate."))return;const r=await c.from("forge_workout_drafts_v2").delete().eq("id",d.id).eq("owner_id",uid).eq("status","draft").select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("Eliminazione non consentita o non confermata.");if(draftId===d.id)resetEditor(draftScope(d));await loadPrograms();},"secondary");}
- const personalDrafts=group(personalRoot,"Bozze personali");for(const d of allDrafts.filter(d=>!d.client_id&&d.archive_scope==="personal"))showDraft(d,personalDrafts);const legacyDrafts=allDrafts.filter(d=>!d.client_id&&!d.archive_scope);if(legacyDrafts.length){const legacy=group(personalRoot,"Bozze precedenti da classificare");for(const d of legacyDrafts)showDraft(d,legacy);}
- const drafts=allDrafts.filter(d=>draftScope(d)==="clients");if(!drafts.length)E("p","Nessuna bozza cliente.",templates);for(const d of drafts)showDraft(d,templates);
+const clientsRoot=accountRole==="admin"?group(programOutput,"Archivio protocolli clienti"):programOutput;
+let clientList=clientsRoot, clientCards=[], protocolCards=[], filterArchive=()=>{};
+function compactCard(root,name,subtitle){
+ const card=E("div",undefined,root,"f17-row forge-protocol-card");
+ const heading=E("div",undefined,card,"forge-protocol-heading");E("h3",name,heading);E("small",subtitle,heading);
+ const primary=E("div",undefined,card,"forge-protocol-primary");
+ const menu=group(card,"⋯  Altre azioni");menu.classList.add("forge-protocol-actions");
+ return {card,primary,menu};
+}
+async function saveIndependentModel(d,name=d.title,id=null){
+ const content=Array.isArray(d.content)?d.content:d.days;
+ if(!Array.isArray(content)||!content.some(x=>x.exercises?.length))throw Error("Protocollo senza esercizi: impossibile salvarlo.");
+ const saved=await rpc("forge_save_workout_draft_v2",{p_title:name,p_content:content,p_client_id:null,p_source_type:d.source_type||"blank",p_description:d.description||null,p_filename:d.source_filename||null,p_draft_id:id});
+ if(!saved)throw Error("Salvataggio protocollo non confermato.");
+ const scope=await rpc("forge_set_draft_scope_v1",{p_draft_id:saved,p_scope:"clients"});
+ if(scope===false)throw Error("Protocollo salvato ma classificazione non confermata. Controlla le bozze personali.");
+ return saved;
+}
+async function assignSavedModel(d){
+ await account();if(accountRole!=="admin")throw Error("Accesso riservato al coach.");
+ const overlay=E("div");overlay.style.cssText="position:fixed;inset:0;z-index:2147483647;background:#08090b;color:white;overflow:auto;padding:18px 14px 80px";
+ E("h2","Assegna protocollo",overlay);E("p",d.title,overlay);E("p","Il protocollo originale resta nell’archivio. Il cliente riceve una copia indipendente.",overlay);
+ E("label","Cliente",overlay);const sel=E("select",undefined,overlay);sel.append(new Option("Seleziona cliente",""),...Array.from(target.options).filter(o=>o.value).map(o=>o.cloneNode(true)));if(d.client_id&&Array.from(sel.options).some(o=>o.value===d.client_id))sel.value=d.client_id;
+ const duration=field(overlay,"Durata in settimane","number",6,()=>{});duration.min="1";duration.max="104";duration.step="1";
+ const status=E("p",undefined,overlay);let pendingId=null;
+ const close=B(overlay,"Annulla",()=>{if(pendingId&&!confirm("Una bozza di assegnazione è stata salvata. Chiudere senza pubblicarla?"))return;overlay.remove();},"secondary");
+ const save=B(overlay,"Assegna e attiva copia",async()=>{
+  const w=Number(duration.value);if(!sel.value||!Number.isInteger(w)||w<1||w>104)throw Error("Seleziona il cliente e una durata da 1 a 104 settimane.");
+  if(!confirm("Assegnare e attivare una copia di "+d.title+"?"))return;
+  close.disabled=true;sel.disabled=true;duration.disabled=true;status.textContent="Salvataggio copia…";
+  try{
+   pendingId=await rpc("forge_save_workout_draft_v2",{p_title:d.title,p_content:d.content,p_client_id:sel.value,p_source_type:d.source_type||"blank",p_description:d.description||null,p_filename:d.source_filename||null,p_draft_id:pendingId});if(!pendingId)throw Error("Copia non confermata.");
+   const scope=await rpc("forge_set_draft_scope_v1",{p_draft_id:pendingId,p_scope:"clients"});if(scope===false)throw Error("Archivio copia non confermato.");
+   const program=await rpc("forge_publish_workout_draft_v2",{p_draft_id:pendingId,p_activate:true,p_duration_weeks:w});if(!program)throw Error("Pubblicazione non confermata.");
+   pendingId=null;overlay.remove();alert("Copia assegnata. Protocollo originale conservato.");await loadPrograms();
+  }catch(e){status.textContent="Assegnazione non confermata: "+(e.message||String(e));throw e;}
+  finally{close.disabled=false;sel.disabled=false;duration.disabled=false;}
+ });overlay.insertBefore(save,close);document.body.append(overlay);
 }
 if(accountRole==="admin"){
  personalRoot.dataset.forgeArchive="personal";clientsRoot.dataset.forgeArchive="clients";
- const entry=forgeTrainingWorkspace();personalRoot.open=!!entry?.startsWith("personal");clientsRoot.open=!!entry?.startsWith("client");
- creationLinks(personalRoot,false);creationLinks(clientsRoot,true);if(!data.some(personal))E("p","Nessuna scheda personale.",personalRoot);if(!data.some(p=>!personal(p)))E("p","Nessuna scheda cliente.",clientsRoot);}
-const clientGroups=new Map();
-data.forEach(p=>{
-let groupRoot=personal(p)?personalRoot:clientsRoot;
-if(accountRole==="admin"&&!personal(p)){
- if(!clientGroups.has(p.client_id)){const g=group(clientsRoot,names.get(p.client_id)||"Cliente • "+p.client_id);g.classList.add("forge-client-archive");clientGroups.set(p.client_id,g);}
- groupRoot=clientGroups.get(p.client_id);
+ const entry=forgeTrainingWorkspace();personalRoot.open=!entry||entry.startsWith("personal");clientsRoot.open=!entry||entry.startsWith("client");
+ const tools=E("div",undefined,clientsRoot,"forge-protocol-tools");
+ const search=E("input",undefined,tools);search.type="search";search.placeholder="Cerca per nome del protocollo o cliente";search.setAttribute("aria-label","Cerca scheda");
+ const mode=E("div",undefined,tools,"forge-protocol-tabs");
+ let view="archive";
+ const a=B(mode,"Archivio protocolli",()=>{view="archive";filterArchive();});
+ const b=B(mode,"Schede assegnate",()=>{view="assigned";filterArchive();},"secondary");
+ const clientFilter=E("select",undefined,tools);clientFilter.append(new Option("Tutti i clienti",""));
+ for(const id of new Set(data.filter(p=>!personal(p)).map(p=>p.client_id)))clientFilter.append(new Option(clientName(id),id));
+ const count=E("small",undefined,tools,"forge-protocol-count");
+ const templateList=E("div",undefined,clientsRoot,"forge-protocol-models");
+ const legacyTitle=E("h3","Schede già assegnate",clientsRoot,"forge-protocol-subtitle");
+ const legacyNote=E("small","Puoi recuperare qualsiasi scheda esistente e conservarne una copia indipendente nell’archivio.",clientsRoot,"forge-protocol-note");
+ clientList=E("div",undefined,clientsRoot,"forge-protocol-assigned");
+ const allDrafts=await rows(c.from("forge_workout_drafts_v2").select("*").eq("owner_id",uid).eq("status","draft").order("created_at",{ascending:false}));
+ const draftScope=d=>d.client_id?"clients":d.archive_scope||"personal";
+ const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==="object"?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+ const modelKey=(title,desc,content)=>JSON.stringify(stable([String(title||"").trim(),String(desc||""),content]));
+ const recover=B(tools,"Conserva tutte le schede esistenti",async()=>{
+  const old=data.filter(p=>!personal(p));if(!old.length)return;
+  if(!confirm("Salvare nell’archivio una copia indipendente delle "+old.length+" schede assegnate? I programmi dei clienti non saranno modificati. I modelli con nome e contenuto identici vengono saltati."))return;
+  const keys=new Set(allDrafts.filter(d=>!d.client_id&&d.archive_scope==="clients").map(d=>modelKey(d.title,d.description,d.content)));let saved=0,skipped=0;const failures=[];
+  for(const p of old){count.textContent="Recupero schede: "+(saved+skipped+failures.length+1)+" / "+old.length;try{const d=await rpc("forge_export_workout_v2",{p_program_id:p.id});const key=modelKey(p.title,d.program?.description,d.days);if(keys.has(key)){skipped++;continue;}await saveIndependentModel({days:d.days,description:d.program?.description},p.title);keys.add(key);saved++;}catch(e){failures.push(p.title+": "+(e.message||String(e)));}}
+  alert("Protocolli salvati: "+saved+". Identici già presenti: "+skipped+"."+(failures.length?" Non recuperati: "+failures.join("; "):""));await loadPrograms();
+ },"secondary");recover.classList.add("forge-protocol-recover");recover.hidden=!data.some(p=>!personal(p));
+ function showDraft(d,root){
+  const isClient=draftScope(d)==="clients";
+  const open=(assign=false)=>{if((draftId||quickText.value.trim()||days.some(y=>y.exercises.some(x=>String(x.exercise_name||"").trim())))&&!confirm("Sostituire la scheda aperta?"))return;resetEditor(draftScope(d));draftId=d.id;editingArchiveModel=true;title.value=d.title;description.value=d.description||"";target.value=assign?(d.client_id||""):"";source=d.source_type||"blank";filename=d.source_filename||null;days=JSON.parse(JSON.stringify(d.content));renderEditor();openEditorDirect();if(assign){requestAnimationFrame(()=>{target.scrollIntoView({block:"center"});target.focus();});}};
+  const {card,primary,menu}=compactCard(root,d.title,isClient?(d.client_id?"Bozza precedente · "+clientName(d.client_id):"Protocollo riutilizzabile"):"Bozza personale");
+  B(primary,"Visualizza",()=>forgeReadOnlyProgram({program:{title:d.title,description:d.description},days:d.content}),"secondary");
+  B(primary,isClient?"Assegna":"Modifica",()=>isClient?assignSavedModel(d):open(false));
+  if(isClient){
+   B(menu,"Modifica esercizi",()=>open(false),"secondary");
+   B(menu,"Rinomina protocollo",async()=>{const name=prompt("Nuovo nome del protocollo",d.title);if(!name?.trim()||name.trim()===d.title)return;await saveIndependentModel(d,name.trim(),d.id);await loadPrograms();},"secondary");
+   B(menu,"Duplica protocollo",async()=>{const name=prompt("Nome della copia",d.title+" – copia");if(!name?.trim())return;await saveIndependentModel(d,name.trim());await loadPrograms();},"secondary");
+  }
+  B(menu,"Esporta PDF",()=>exportPDF(d.title,d.content,d.description,false),"secondary");
+  B(menu,"Condividi PDF",()=>exportPDF(d.title,d.content,d.description,true),"secondary");
+  B(menu,"Elimina "+(isClient?"protocollo":"bozza"),async()=>{if(!confirm("Eliminare solo questo modello? Le schede già assegnate non saranno toccate."))return;const r=await c.from("forge_workout_drafts_v2").delete().eq("id",d.id).eq("owner_id",uid).eq("status","draft").select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("Eliminazione non consentita o non confermata.");if(draftId===d.id)resetEditor(draftScope(d));await loadPrograms();},"f17-danger");
+  if(isClient)protocolCards.push({card,title:d.title,client:d.client_id?clientName(d.client_id):""});
+ }
+ const personalDrafts=group(personalRoot,"Bozze personali");for(const d of allDrafts.filter(d=>!d.client_id&&d.archive_scope==="personal"))showDraft(d,personalDrafts);
+ const legacyDrafts=allDrafts.filter(d=>!d.client_id&&!d.archive_scope);if(legacyDrafts.length){const legacy=group(personalRoot,"Bozze precedenti da classificare");for(const d of legacyDrafts)showDraft(d,legacy);}
+ for(const d of allDrafts.filter(d=>draftScope(d)==="clients"))showDraft(d,templateList);
+ if(!data.some(personal))E("p","Nessuna scheda personale.",personalRoot);
+ const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ filterArchive=()=>{const term=norm(search.value),person=clientFilter.value;let models=0,assigned=0;
+  for(const x of protocolCards){const show=view==="archive"&&norm(x.title+" "+x.client).includes(term);x.card.hidden=!show;if(show)models++;}
+  for(const x of clientCards){const show=norm(x.title+" "+x.client).includes(term)&&(view!=="assigned"||!person||x.id===person);x.card.hidden=!show;if(show)assigned++;}
+  templateList.hidden=view!=="archive"||!models;clientFilter.hidden=view!=="assigned";recover.hidden=view!=="archive"||!clientCards.length;legacyTitle.hidden=!assigned||view==="assigned";legacyNote.hidden=!assigned||view==="assigned";
+  a.classList.toggle("secondary",view!=="archive");b.classList.toggle("secondary",view!=="assigned");a.setAttribute("aria-pressed",String(view==="archive"));b.setAttribute("aria-pressed",String(view==="assigned"));
+  count.textContent=view==="archive"?models+" protocolli salvati · "+assigned+" schede assegnate consultabili":assigned+" schede assegnate";
+ };
+ search.addEventListener("input",filterArchive);clientFilter.addEventListener("change",filterArchive);
 }
-const box=E("div",undefined,groupRoot,"f17-row");
-E("h3",p.title,box);
-if(accountRole==="admin"&&!personal(p))E("p","Cliente: "+(names.get(p.client_id)||"Cliente non in elenco"),box);
-
-if(p.description)E("p",p.description,box);
-
-E("p",({
-active:"Attiva",
-draft:"Bozza",
-archived:"Archiviata"
-})[p.status]||"Programma",box);
-
-B(box,"Visualizza scheda",async()=>{const d=await forgeProgramData(c,p.id);forgeReadOnlyProgram(d);},"secondary");
-B(box,"Esporta PDF",async()=>{
+data.forEach(p=>{
+let groupRoot=personal(p)?personalRoot:clientList;
+const assigned=accountRole==="admin"&&!personal(p);
+const status=({active:"Attiva",draft:"Bozza",archived:"Archiviata"})[p.status]||"Programma";
+let box,primary,menu;
+if(accountRole==="admin"){
+ ({card:box,primary,menu}=compactCard(groupRoot,p.title,(assigned?clientName(p.client_id)+" · ":"")+status));
+ if(assigned)clientCards.push({card:box,title:p.title,client:clientName(p.client_id),id:p.client_id});
+ if(p.description)E("small",p.description,menu);
+ E("p",status,menu);
+}else{box=E("div",undefined,groupRoot,"f17-row");primary=menu=box;E("h3",p.title,box);if(p.description)E("p",p.description,box);E("p",status,box);}
+B(primary,"Visualizza scheda",async()=>{const d=await forgeProgramData(c,p.id);forgeReadOnlyProgram(d);},"secondary");
+if(assigned)B(primary,"Assegna copia",()=>forgeCopyProgram(c,p.id,uid,loadPrograms));
+if(assigned)B(menu,"Salva copia nell’archivio",async()=>{const name=prompt("Nome del protocollo indipendente",p.title);if(!name?.trim())return;const d=await rpc("forge_export_workout_v2",{p_program_id:p.id});await saveIndependentModel({days:d.days,description:d.program?.description},name.trim());alert("Protocollo salvato. La scheda assegnata resta invariata.");await loadPrograms();},"secondary");
+B(menu,"Esporta PDF",async()=>{
 const d=await rpc("forge_export_workout_v2",{
 p_program_id:p.id
 });
@@ -13052,7 +13129,7 @@ d.program.description,false
 );
 },"secondary");
 
-B(box,"Condividi PDF",async()=>{
+B(menu,"Condividi PDF",async()=>{
 const d=await rpc("forge_export_workout_v2",{
 p_program_id:p.id
 });
@@ -13065,11 +13142,11 @@ d.program.description,true
 
 if(accountRole==="admin"){
 
-B(box,"Rinomina scheda",()=>forgeRenameProgram(c,p.id,uid,p.title,loadPrograms),"secondary");
-B(box,"Modifica durata e scadenza",()=>forgeEditProgramDatesFinal(c,p.id,uid,loadPrograms),"secondary");
-B(box,"Assegna / Riassegna",()=>forgeCopyProgram(c,p.id,uid,loadPrograms),"secondary");
-B(box,"Modifica programma",()=>forgeEditExisting(c,p.id,uid,loadPrograms),"secondary");
-B(box,"Modifica come nuova scheda",async()=>{
+B(menu,"Rinomina scheda",()=>forgeRenameProgram(c,p.id,uid,p.title,loadPrograms),"secondary");
+B(menu,"Modifica durata e scadenza",()=>forgeEditProgramDatesFinal(c,p.id,uid,loadPrograms),"secondary");
+if(!assigned)B(menu,"Assegna / Riassegna",()=>forgeCopyProgram(c,p.id,uid,loadPrograms),"secondary");
+B(menu,"Modifica programma",()=>forgeEditExisting(c,p.id,uid,loadPrograms),"secondary");
+B(menu,"Modifica come nuova scheda",async()=>{
 const d=await rpc("forge_export_workout_v2",{
 p_program_id:p.id
 });
@@ -13089,7 +13166,7 @@ renderEditor();
 openEditorDirect();
 },"secondary");
 
-B(box,"Attiva programma",async()=>{
+B(menu,"Attiva programma",async()=>{
 await rpc(
 "forge_training_v7_activate_program",{
 p_program_id:p.id
@@ -13097,8 +13174,8 @@ p_program_id:p.id
 await loadPrograms();
 },"secondary");
 
-const del=B(box,"Elimina definitivamente",async()=>{await account();if(accountRole!=="admin")throw Error("Accesso riservato al coach.");if(!confirm("Eliminare definitivamente questa scheda?"))return;const result=await rpc("forge_delete_program_safe",{p_program_id:p.id});if(result!==true)throw Error("Eliminazione non confermata.");await loadPrograms();},"forge-delete-program f17-danger");
-B(box,"Archivia programma",async()=>{
+const del=B(menu,"Elimina definitivamente",async()=>{await account();if(accountRole!=="admin")throw Error("Accesso riservato al coach.");if(!confirm("Eliminare definitivamente questa scheda?"))return;const result=await rpc("forge_delete_program_safe",{p_program_id:p.id});if(result!==true)throw Error("Eliminazione non confermata.");await loadPrograms();},"forge-delete-program f17-danger");
+B(menu,"Archivia programma",async()=>{
 if(!confirm("Archiviare questa scheda?"))return;
 await rpc(
 "forge_training_v7_archive_program",{
@@ -13108,6 +13185,7 @@ await loadPrograms();
 },"f17-danger");
 }
 });
+filterArchive();
 }
 
 const personalPDF=group(programs,"I miei PDF");personalPDF.classList.add("forge-personal-pdf");const pdfList=E("div",undefined,personalPDF);
@@ -13777,7 +13855,7 @@ const programs=createGroup(
 menu,
 "f18-programs",
 entry?.startsWith("personal")?"Le mie schede":entry?.startsWith("client")?"Schede clienti":"Le mie schede / Schede clienti",
-entry?.startsWith("personal")?"Archivio personale · Modelli da assegnare":entry?.startsWith("client")?"Archivio organizzato per cliente":"Due archivi separati · Modelli da assegnare"
+entry?.startsWith("personal")?"Archivio personale · Modelli da assegnare":entry?.startsWith("client")?"Protocolli riutilizzabili · Schede assegnate":"Due archivi separati · Protocolli da assegnare"
 );
 
 const pdf=make("details");pdf.id="f18-pdf";pdf.append(make("summary","Documenti PDF originali"));editor.append(pdf);
@@ -32152,7 +32230,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.05.6';
+ const version='2026.12.05.7';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -32243,6 +32321,19 @@ html body #sectionContent #forgeV52 .f56-account{margin:4px 0!important;padding:
 #forge18-menu[data-entry="client-feedback"] #f18-feedback{display:block!important}
 #forge18-menu[data-entry="client-feedback"] #f18-feedback>summary{font-size:15px!important}
 @media(max-width:330px){html body #sectionContent #forgeV52 .v52grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
+<style id="forge-protocol-archive-7">
+#f18-programs .forge-protocol-tools{display:grid;gap:6px;margin:6px 0 10px}
+#f18-programs .forge-protocol-tabs,#f18-programs .forge-protocol-primary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#f18-programs .forge-protocol-card{border:1px solid #6f5c39;border-radius:12px;padding:8px!important;margin:6px 0!important;min-width:0}
+#f18-programs .forge-protocol-heading h3{font-size:14px!important;line-height:1.25;margin:0 0 3px!important;color:var(--gold,#e9c675);overflow-wrap:anywhere}
+#f18-programs .forge-protocol-heading small,#f18-programs .forge-protocol-count,#f18-programs .forge-protocol-note{font-size:11px!important;line-height:1.25;color:#b5b5b7}
+#f18-programs .forge-protocol-recover,#f18-programs .forge-protocol-tabs button,#f18-programs .forge-protocol-primary button,#f18-programs .forge-protocol-actions button{width:100%!important;min-width:0!important;min-height:44px!important;margin:4px 0 0!important;padding:6px 4px!important;font-size:12px!important;white-space:normal!important}
+#f18-programs .forge-protocol-actions{padding:0!important;margin:3px 0 0!important;border:0!important}
+#f18-programs .forge-protocol-actions>summary{cursor:pointer;min-height:44px;font-size:12px!important;line-height:44px;padding:0 3px!important;color:var(--gold,#e9c675)}
+#f18-programs .forge-protocol-subtitle{font-size:13px!important;margin:10px 0 3px!important}
+#f18-programs .forge-protocol-tools input,#f18-programs .forge-protocol-tools select{font-size:16px!important;margin:0!important;min-width:0!important}
+#f18-programs .forge-protocol-card[hidden],#f18-programs .forge-protocol-tools [hidden],#f18-programs .forge-protocol-models[hidden],#f18-programs .forge-protocol-subtitle[hidden],#f18-programs .forge-protocol-note[hidden]{display:none!important}
 </style>
 </body>
 </html>
