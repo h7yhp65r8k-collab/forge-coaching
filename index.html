@@ -657,10 +657,14 @@ const $=id=>document.getElementById(id);
 
 // Share identical concurrent REST reads only; never merge writes or authentication.
 const forgeReadRequests=new Map();
-function forgeFetch(input,init){
- const req=new Request(input,init);
- if(req.method!=='GET'||!new URL(req.url).pathname.startsWith('/rest/v1/')||req.signal.aborted)return fetch(req);
- const key=JSON.stringify([req.url,[...req.headers.entries()]]);
+async function forgeFetch(input,init){
+ const req=new Request(input,init),path=new URL(req.url).pathname;
+ const readonlyRpc=req.method==='POST'&&path.endsWith('/rest/v1/rpc/forge_v43_access_status');
+ if((req.method!=='GET'&&!readonlyRpc)||!path.startsWith('/rest/v1/')||req.signal.aborted)return fetch(req);
+ // Only the known STABLE access-status RPC may share identical in-flight POST reads.
+ const body=readonlyRpc?await req.clone().text():'';
+ if(req.signal.aborted)return fetch(req);
+ const key=JSON.stringify([req.method,req.url,[...req.headers.entries()],body]);
  let pending=forgeReadRequests.get(key);
  if(!pending){pending=fetch(req).finally(()=>forgeReadRequests.delete(key));forgeReadRequests.set(key,pending);}
  return pending.then(r=>r.clone());
@@ -669,6 +673,41 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{global:{fetch:f
 
 let user=null;
 let role='client';
+
+// UX 2026.12.06.1: group concurrent private photo signing, with per-file fallback.
+const forgePhotoBatches=new Map();
+function forgeSignPhoto(bucket,path,seconds){
+ const storage=db.storage.from(bucket);
+ if(!['forge-progress-private','forge-pe-v1-private'].includes(bucket)||!user?.id||typeof storage.createSignedUrls!=='function')return storage.createSignedUrl(path,seconds);
+ const owner=user.id, key=JSON.stringify([owner,role,bucket,seconds]);
+ let group=forgePhotoBatches.get(key);
+ if(!group){
+  group={owner,role,paths:new Map()};forgePhotoBatches.set(key,group);
+  setTimeout(async()=>{
+   forgePhotoBatches.delete(key);
+   const finish=(p,result)=>{for(const resolve of group.paths.get(p)||[])resolve(result);};
+   const stale=()=>user?.id!==owner||role!==group.role;
+   const cancelled=()=>({data:null,error:new Error('Sessione cambiata')});
+   const paths=[...group.paths.keys()];
+   for(let i=0;i<paths.length;i+=40){
+    const chunk=paths.slice(i,i+40);
+    if(stale()){chunk.forEach(p=>finish(p,cancelled()));continue;}
+    let rows=[];
+    if(chunk.length>1){try{const r=await storage.createSignedUrls(chunk,seconds);if(!r.error&&Array.isArray(r.data))rows=r.data;}catch(e){/* fallback */}}
+    const byPath=new Map(rows.map(r=>[r.path,r]));
+    // Fallback limited to 4 requests at a time, retaining the original per-object authorization.
+    for(let j=0;j<chunk.length;j+=4){await Promise.all(chunk.slice(j,j+4).map(async p=>{
+     if(stale()){finish(p,cancelled());return;}
+     const row=byPath.get(p);
+     if(row?.signedUrl&&!row.error){finish(p,{data:{signedUrl:row.signedUrl},error:null});return;}
+     try{const r=await storage.createSignedUrl(p,seconds);finish(p,stale()?cancelled():r);}catch(error){finish(p,{data:null,error});}
+    }));}
+   }
+  },12);
+ }
+ return new Promise(resolve=>{if(!group.paths.has(path))group.paths.set(path,[]);group.paths.get(path).push(resolve);});
+}
+
 let active='';
 let period='day';
 let forgeMetricRows=null;
@@ -17493,8 +17532,7 @@ async function render(root){
     try{
 
      const data=await result(
-      db.storage.from(photo.bucket_name||bucket)
-       .createSignedUrl(photo.storage_path,900)
+      forgeSignPhoto(photo.bucket_name||bucket,photo.storage_path,900)
      );
 
      const img=node("img");
@@ -19014,7 +19052,7 @@ setupHome();
 
 sync();
 
-setInterval(sync,1000);
+forgeUiEvery(sync,2000);
 
 if(active==='Forge Nutrition'){
 
@@ -20131,14 +20169,11 @@ async function syncIdentity(){
 async function getClients(chatOnly=false){
  if(role!=='admin')throw Error('Accesso riservato al coach.');
 
- const result=await db.from('profiles')
- .select('id,first_name,last_name,full_name,email,avatar_url')
- .neq('id',user.id)
- .limit(1000);
-
+ const [result,access,overrides]=await Promise.all([
+ db.from('profiles').select('id,first_name,last_name,full_name,email,avatar_url').neq('id',user.id).limit(1000),
+ db.from('account_access').select('user_id,status').limit(1000),
+ chatOnly?Promise.resolve({data:[]}):db.from('forge_v43_access_overrides').select('client_id,access_mode').limit(1000)]);
  if(result.error)throw result.error;
-
- const [access,overrides]=await Promise.all([db.from('account_access').select('user_id,status').limit(1000),chatOnly?Promise.resolve({data:[]}):db.from('forge_v43_access_overrides').select('client_id,access_mode').limit(1000)]);
  const suspendedIds=new Set((overrides.data||[]).filter(x=>x.access_mode==='suspended').map(x=>x.client_id));
 
  if(access.error)throw access.error;
@@ -20181,8 +20216,9 @@ function avatar(p){
  if(p.avatar_url){
   const img=node('img');
   img.alt='Foto profilo';
-  img.src=p.avatar_url;
-  img.onload=()=>a.replaceChildren(img);
+  img.loading='lazy';img.decoding='async';
+  img.onerror=()=>{a.textContent=p.name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();};
+  a.replaceChildren(img);img.src=p.avatar_url;
  }
 
  return a;
@@ -20209,17 +20245,11 @@ async function clientManager(chatOnly=false){
  root.append(node('p','Caricamento clienti...','muted'));
 
  try{
-  const clients=await getClients(chatOnly);
-
-  if(!visible()||user.id!==owner||
-   active!==title||chatVersion!==version)return;
-
-  const unreadResult=await db.from(CHAT)
-  .select('client_id')
-  .eq('coach_id',owner)
-  .is('hidden_by_coach_at',null)
-  .neq('sender_id',owner)
-  .is('read_at',null);
+  const [clients,unreadResult]=await Promise.all([
+   getClients(chatOnly),db.from(CHAT).select('client_id').eq('coach_id',owner)
+   .is('hidden_by_coach_at',null).neq('sender_id',owner).is('read_at',null)
+  ]);
+  if(!visible()||user.id!==owner||active!==title||chatVersion!==version)return;
 
   if(unreadResult.error)throw unreadResult.error;
 
@@ -20387,30 +20417,28 @@ async function clientDetail(p){
  root.append(packages);
  if(window.forgeMountClientProfile)window.forgeMountClientProfile(card,root);
 
- const version=chatVersion;
-
- const {data,error}=await db
- .from('forge_lesson_package_summary')
- .select('*')
- .eq('client_id',p.id);
-
- if(chatVersion!==version||!packages.isConnected)return;
-
- if(error){
-  packages.append(node('p',error.message,'muted'));
- }else if(!data?.length){
-  packages.append(node('p','Nessun pacchetto assegnato.','muted'));
- }else{
-  data.forEach(x=>{
-   const box=node('div','','item');
-   box.append(
-    node('strong',x.title||'Pacchetto'),
-    node('p','Lezioni rimanenti: '+x.remaining_sessions),
-    node('p','Lezioni utilizzate: '+x.used_sessions)
-   );
-   packages.append(box);
-  });
+ const version=chatVersion,owner=user.id;
+ let packageLoading=false,packageLoaded=false;
+ const alive=()=>visible()&&role==='admin'&&user.id===owner&&chatVersion===version&&packages.isConnected;
+ async function loadPackageSummary(){
+  if(!packages.open||packageLoading||packageLoaded||!alive())return;
+  packageLoading=true;
+  const status=node('p','Caricamento pacchetti...','muted');packages.append(status);
+  try{
+   const {data,error}=await db.from('forge_lesson_package_summary').select('*').eq('client_id',p.id);
+   if(!alive())return;
+   if(error)throw error;
+   status.remove();
+   if(!data?.length)packages.append(node('p','Nessun pacchetto assegnato.','muted'));
+   else data.forEach(x=>{
+    const box=node('div','','item');box.append(node('strong',x.title||'Pacchetto'),node('p','Lezioni rimanenti: '+x.remaining_sessions),node('p','Lezioni utilizzate: '+x.used_sessions));packages.append(box);
+   });
+   packageLoaded=true;
+  }catch(e){if(alive()){status.textContent=e.message||String(e);const retry=action('Riprova',()=>{status.remove();retry.remove();return loadPackageSummary();});packages.append(retry);}}
+  finally{packageLoading=false;}
  }
+ packages.addEventListener('toggle',()=>{if(packages.open)loadPackageSummary();else if(!packageLoaded&&!packageLoading){for(const x of [...packages.children].slice(1))x.remove();}});
+ if(packages.open)loadPackageSummary();
 }
 
 /* FORGE CHAT PRIVATA */
@@ -22545,7 +22573,7 @@ document.addEventListener('click',()=>{
 
 safeRefresh();
 
-setInterval(safeRefresh,2000);
+forgeUiEvery(safeRefresh,4000);
 
 console.info(
  'FORGE V39 PREMIUM INTERFACE ACTIVE'
@@ -23323,6 +23351,7 @@ function startEffect(){
 
  if(
   !account()||
+  active!=='Forge Studio'||
   !draft.motion||
   draft.effect==='none'||
   reduced.matches||
@@ -23931,6 +23960,8 @@ function refresh(){
  // di copertina o logo V27.
 
  applyTheme();
+ if(active!=='Forge Studio'&&canvas)stopEffect();
+ else if(active==='Forge Studio'&&!canvas)startEffect();
 
 }
 
@@ -23967,7 +23998,7 @@ document.addEventListener(
  ()=>setTimeout(safeRefresh,100)
 );
 
-setInterval(safeRefresh,2000);
+forgeUiEvery(safeRefresh,4000);
 
 safeRefresh();
 
@@ -25707,8 +25738,7 @@ async function mount(card,root){
     }
 
     const data=await result(
-     db.storage.from(bucket)
-     .createSignedUrl(photo.storage_path,300)
+     forgeSignPhoto(bucket,photo.storage_path,300)
     );
 
     if(!alive()||!box.isConnected)return;
@@ -25717,6 +25747,7 @@ async function mount(card,root){
 
     const img=E('img','','v52photo');
     img.alt='Foto progressi cliente';
+    img.decoding='async';
     img.src=data.signedUrl;
     box.append(img);
    },'secondary'));
@@ -27712,8 +27743,7 @@ async function photo(p,cell,alive){
   }
 
   const data=await result(
-   db.storage.from(bucket)
-   .createSignedUrl(p.storage_path,900)
+   forgeSignPhoto(bucket,p.storage_path,900)
   );
 
   if(!alive()||!cell.isConnected)return;
@@ -28392,8 +28422,7 @@ async function renderPhoto(p,cell,alive){
  }
 
  const data=await result(
- db.storage.from(bucket)
- .createSignedUrl(p.storage_path,900)
+ forgeSignPhoto(bucket,p.storage_path,900)
  );
 
  if(!alive()||!cell.isConnected)return;
@@ -28401,7 +28430,7 @@ async function renderPhoto(p,cell,alive){
  const img=E('img');
 
  img.alt=poseLabel(p);
- img.decoding='async';
+ img.loading='lazy';img.decoding='async';
 
  img.onload=()=>status.remove();
 
@@ -28931,9 +28960,7 @@ async function photo(p,cell,alive){
  throw Error('Archivio non autorizzato');
  }
 
- const {data,error}=await db.storage
- .from(bucket)
- .createSignedUrl(p.storage_path,900);
+ const {data,error}=await forgeSignPhoto(bucket,p.storage_path,900);
 
  if(error)throw error;
  if(!alive()||!cell.isConnected)return;
@@ -32214,7 +32241,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.05.8';
+ const version='2026.12.06.1';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -32319,5 +32346,200 @@ html body #sectionContent #forgeV52 .f56-account{margin:4px 0!important;padding:
 #f18-programs .forge-protocol-tools input,#f18-programs .forge-protocol-tools select{font-size:16px!important;margin:0!important;min-width:0!important}
 #f18-programs .forge-protocol-card[hidden],#f18-programs .forge-protocol-tools [hidden],#f18-programs .forge-protocol-models[hidden],#f18-programs .forge-protocol-subtitle[hidden],#f18-programs .forge-protocol-note[hidden]{display:none!important}
 </style>
+<!-- FORGE UX COMPACT | 2026.12.06 | incollare prima di </body> -->
+<style id="forge-ux-compact-20261206">
+/* Coach only: preserve the client-facing navigation and all existing permissions. */
+body.forge-ux-coach #app {padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))!important}
+body.forge-ux-coach #app .forge-ux-dashboard {padding:10px!important;margin:6px 0!important}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home button {min-height:46px!important;padding:5px 7px!important;border-radius:10px!important;box-shadow:none!important;background:#1b1d22!important;font-size:12px!important;gap:5px!important}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home button svg {width:18px!important;height:18px!important;min-width:18px!important}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home .forge-home-area {padding:7px 3px 3px!important;margin:3px 0 0!important;font-size:14px!important}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home .forge-home-area small {display:none!important}
+body.forge-ux-coach.forge-ux-section-open #app .forge-ux-dashboard {display:none!important}
+body.forge-ux-coach #sectionCard {padding:9px!important;scroll-margin-top:8px!important}
+body.forge-ux-coach #sectionCard #sectionTitle {font-size:20px!important;margin:4px 0 8px!important;line-height:1.2!important}
+body.forge-ux-coach #sectionCard #sectionText:empty {display:none!important}
+body.forge-ux-coach #sectionCard #closeSectionBtn {min-height:44px!important;margin:8px 0 0!important;font-size:12px!important}
+/* Bottom bar uses original navigation controls, without duplicating their handlers. */
+#forgeUxNav {display:none!important}
+body.forge-ux-coach #forgeUxNav:not([hidden]) {display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:90;gap:2px;padding:4px 5px calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid #80683d;background:#101114;box-shadow:0 -4px 14px #0005}
+html body #forgeUxNav button {position:static!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:48px!important;margin:0!important;padding:3px 1px!important;background:transparent!important;color:#aaa!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:9px!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap!important;transform:none!important;animation:none!important;text-transform:none!important}
+html body #forgeUxNav button::before,html body #forgeUxNav button::after{content:none!important;display:none!important}
+html body #forgeUxNav button[aria-current="page"] {color:#f0d28b!important;background:#262116!important;border-color:#665331!important}
+#forgeUxNav svg {width:19px!important;height:19px!important;flex:none!important;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* Archive: one compact card, client first, two primary actions and a 44px menu. */
+body.forge-ux-coach #sectionContent #f18-programs {padding:7px!important;margin:5px 0!important}
+body.forge-ux-coach #sectionContent #f18-programs [data-forge-archive] {padding:6px!important;margin:5px 0!important;min-width:0!important}
+body.forge-ux-coach #sectionContent #f18-programs [data-forge-archive]>summary {font-size:14px!important;min-height:44px!important;line-height:1.3!important;align-content:center!important;padding:5px 2px!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-tools {display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px!important;margin:4px 0 6px!important;align-items:center!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-tools>input,body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-tabs,body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-recover {grid-column:1/-1}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-tools>select {grid-column:1;grid-row:auto}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-count {align-self:center;line-height:1.2!important;font-size:11px!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-tools input,body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-tools select {min-height:44px!important;padding:6px!important;font-size:16px!important;margin:0!important;min-width:0!important}
+html body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-card:not([hidden]) {display:grid!important;grid-template-columns:minmax(0,1fr) 44px;gap:3px 5px!important;padding:7px!important;margin:4px 0!important;border-radius:10px!important;background:#18191d!important;min-height:0!important;box-shadow:none!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-heading {grid-column:1/-1;min-width:0!important;position:relative}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-heading h3 {font-size:14px!important;line-height:1.25!important;margin:0 0 2px!important;overflow-wrap:anywhere!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-heading small {display:block!important;font-size:11px!important;margin:0!important;line-height:1.3!important;overflow-wrap:anywhere!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-primary {grid-column:1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px!important;align-self:start;min-width:0!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-primary button,body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-tabs button {margin:0!important;padding:4px 3px!important;min-height:44px!important;font-size:12px!important;line-height:1.15!important;border-radius:9px!important;white-space:normal!important;min-width:0!important;width:100%!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-actions {grid-column:2;min-width:0!important;padding:0!important;margin:0!important;border:none!important;background:transparent!important;box-shadow:none!important;align-self:start}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-actions>summary {display:grid!important;place-items:center;min-height:44px!important;line-height:1!important;margin:0!important;padding:0!important;border:1px solid #6f5c39!important;border-radius:9px!important;list-style:none!important;font-size:20px!important;cursor:pointer}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-actions>summary::-webkit-details-marker {display:none!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-actions>summary::after {display:none!important;content:none!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-actions[open] {grid-column:1/-1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-actions[open]>summary {grid-column:1/-1;font-size:12px!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-actions[open]>:not(button):not(summary) {grid-column:1/-1;overflow-wrap:anywhere!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-actions[open]>button {min-height:44px!important;font-size:11px!important;line-height:1.2!important;margin:0!important;padding:5px!important;white-space:normal!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-card[hidden],body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-tools [hidden] {display:none!important}
+/* Client directory and profile: keep search, account states and all existing actions. */
+body.forge-ux-coach #sectionContent .f30-client {padding:6px!important;gap:6px!important;margin:4px 0!important;border-radius:10px!important;min-height:0!important}
+body.forge-ux-coach #sectionContent .f30-client .f30-avatar {width:34px!important;height:34px!important;min-width:34px!important;font-size:12px!important}
+body.forge-ux-coach #sectionContent .f30-info strong {font-size:14px!important;line-height:1.2!important}
+body.forge-ux-coach #sectionContent .f30-info small {font-size:11px!important;margin-top:2px!important;line-height:1.15!important}
+body.forge-ux-coach #sectionContent .f30-client>button {min-height:44px!important;font-size:11px!important;margin:0!important;padding:4px!important;flex-shrink:0}
+body.forge-ux-coach #sectionContent .f39-filters {gap:3px!important;margin:4px 0!important}
+body.forge-ux-coach #sectionContent .f39-filters button {min-height:44px!important;font-size:11px!important}
+body.forge-ux-coach #sectionContent #forgeV52 {padding:6px!important;margin:4px 0!important}
+body.forge-ux-coach #sectionContent #forgeV52 .v52head {padding:5px!important;margin:3px 0!important;gap:6px!important}
+body.forge-ux-coach #sectionContent #forgeV52 .v52grid {grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:4px!important;margin:4px 0!important}
+html body.forge-ux-coach #sectionContent #forgeV52 .v52grid .v52tile:not([hidden]):not(.f68-hide) {min-height:50px!important;font-size:11px!important;padding:4px 2px!important;gap:2px!important}
+body.forge-ux-coach #sectionContent #forgeV52 .f56-summary,body.forge-ux-coach #sectionContent #forgeV52 .f57-panel {padding:6px!important;margin:4px 0!important}
+body.forge-ux-coach #sectionContent #forgeV52 .f56-actions {gap:4px!important;margin:4px 0!important}
+@media(max-width:340px){body.forge-ux-coach #sectionContent #forgeV52 .v52grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
+<script id="forge-ux-compact-script-20261206">
+(()=>{
+ 'use strict';
+ if(window.forgeUxCompact20261206)return;
+ window.forgeUxCompact20261206=true;
+ const byId=id=>document.getElementById(id);
+ const app=byId('app'), main=byId('mainNav'), sectionCard=byId('sectionCard'), content=byId('sectionContent');
+ if(!app||!main||!sectionCard||!content)return;
+ const dashboard=main.closest('.card');
+ if(dashboard)dashboard.classList.add('forge-ux-dashboard');
+ const bar=document.createElement('nav');bar.id='forgeUxNav';bar.hidden=true;bar.setAttribute('aria-label','Navigazione rapida coach');
+ const items=[
+  ['home','Home','M3 10 12 3 21 10 M5 9v12h5v-7h4v7h5V9'],
+  ['clients','Clienti','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.9 M16 3.2a4 4 0 0 1 0 7.6'],
+  ['training','Training','M6 4v16 M18 4v16 M3 8v8 M21 8v8 M6 12h12'],
+  ['agenda','Agenda','M5 5h14a2 2 0 0 1 2 2v13H3V7a2 2 0 0 1 2-2 M7 3v4 M17 3v4 M3 10h18'],
+  ['more','Altro','M4 6h16 M4 12h16 M4 18h16']
+ ];
+ const isCoach=()=>typeof user!=='undefined'&&!!user&&typeof role!=='undefined'&&role==='admin'&&!app.classList.contains('hidden')&&main.classList.contains('forge-admin-home');
+ const sectionOpen=()=>!sectionCard.classList.contains('hidden');
+ let homeMode='home';
+ function current(){
+  if(!sectionOpen())return homeMode;
+  const t=(byId('sectionTitle')?.textContent||'').trim().toLowerCase();
+  return /i miei clienti|forge clients|forge client manager/.test(t)?'clients':/allenamento|forge training/.test(t)?'training':/prenotazioni/.test(t)?'agenda':'more';
+ }
+ function allowed(b){return b&&!b.disabled&&!b.hidden&&!b.classList.contains('hidden')&&!b.classList.contains('f50-locked')&&b.dataset.f58Hide!=='1'&&b.dataset.f64Visible!=='0';}
+ function target(k){return k==='clients'?byId('forgeV30Clients'):k==='training'?main.querySelector('[data-section="Allenamento"]'):k==='agenda'?main.querySelector('[data-section="Prenotazioni"]'):null;}
+ function navigate(k){
+  if(!isCoach())return;
+  const dest=target(k);
+  if(['clients','training','agenda'].includes(k)&&!allowed(dest)){alert('Sezione non disponibile in questo momento.');return;}
+  if(sectionOpen()&&!confirm('Cambiare sezione? Salva prima eventuali modifiche e termina gli allenamenti in corso.'))return;
+  if(k==='home'||k==='more'){
+   if(sectionOpen())byId('closeSectionBtn')?.click();
+   homeMode=k;sync();
+   setTimeout(()=>{
+    const area=k==='more'?main.querySelector('h3[data-forge-area="business"]'):dashboard;
+    if(area)area.scrollIntoView({block:'start',behavior:'smooth'});
+   },150);
+  }else{dest.click();sync();}
+ }
+ for(const [key,label,path] of items){
+  const b=document.createElement('button');b.type='button';b.dataset.uxKey=key;
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+  const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',path);svg.append(p);
+  const s=document.createElement('span');s.textContent=label;b.append(svg,s);b.onclick=()=>navigate(key);bar.append(b);
+ }
+ document.body.append(bar);
+ function compactArchive(){
+  for(const card of content.querySelectorAll('#f18-programs .forge-protocol-card')){
+   const summary=card.querySelector('.forge-protocol-actions>summary');
+   if(summary&&!summary.dataset.uxCompact){
+    summary.dataset.uxCompact='1';summary.setAttribute('aria-label','Altre azioni della scheda');summary.title='Altre azioni';
+    const details=summary.parentElement;
+    const label=()=>{const t=details.open?'Chiudi altre azioni':'⋯';if(summary.textContent!==t)summary.textContent=t;};
+    details.addEventListener('toggle',label);label();
+   }
+   if(!card.closest('.forge-protocol-assigned')||card.dataset.uxHeading==='1')continue;
+   const h=card.querySelector('.forge-protocol-heading h3'), s=card.querySelector('.forge-protocol-heading small');
+   if(!h||!s)continue;
+   const split=s.textContent.lastIndexOf(' · ');if(split<0)continue;
+   const client=s.textContent.slice(0,split), status=s.textContent.slice(split+3), program=h.textContent;
+   if(!client.trim()||!program.trim())continue;
+   card.dataset.uxHeading='1';h.textContent=client;s.textContent=program+' · '+status;
+   if(status==='Attiva')s.style.color='#b9cbbd';
+  }
+ }
+ function sync(){
+  const coach=isCoach();document.body.classList.toggle('forge-ux-coach',coach);
+  document.body.classList.toggle('forge-ux-section-open',coach&&sectionOpen());
+  bar.hidden=!coach||!!document.querySelector('#ftPanel.forge85-open:not([hidden]),dialog[open]');
+  if(!coach){homeMode='home';return;}
+  const selected=current();
+  for(const b of bar.children){if(b.dataset.uxKey===selected){if(b.getAttribute('aria-current')!=='page')b.setAttribute('aria-current','page');}else if(b.hasAttribute('aria-current'))b.removeAttribute('aria-current');}
+  if(sectionOpen())compactArchive();
+ }
+ let queued=false;
+ function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;sync();});}
+ // Only observe structural/role changes in existing app regions; no polling or new network calls.
+ const observer=new MutationObserver(queue);
+ observer.observe(app,{attributes:true,attributeFilter:['class']});
+ observer.observe(main,{attributes:true,attributeFilter:['class'],childList:true});
+ observer.observe(sectionCard,{attributes:true,attributeFilter:['class']});
+ observer.observe(byId('sectionTitle'),{childList:true,characterData:true,subtree:true});
+ observer.observe(content,{childList:true,subtree:true});
+ const panelObserver=new MutationObserver(queue);
+ panelObserver.observe(document.body,{childList:true});
+ document.addEventListener('click',()=>setTimeout(queue,100),true);
+ forgeUiEvery(queue,2000);
+ sync();
+})();
+</script>
+<!-- FINE FORGE UX COMPACT -->
+
+
+<style id="forge-ux-performance-20261206">
+/* Full usable width, smaller logo and header; original login UI unchanged. */
+body.forge-ux-coach header {padding:5px 12px!important;min-height:0!important;height:auto!important;background:#08090b!important}
+body.forge-ux-coach header img {width:auto!important;height:52px!important;max-width:180px!important;max-height:52px!important;object-fit:contain!important}
+body.forge-ux-coach.forge-ux-section-open header {display:none!important}
+body.forge-ux-coach main {width:100%!important;max-width:850px!important;padding:7px 9px!important;margin:0 auto!important}
+body.forge-ux-coach #app {width:100%!important;max-width:none!important;margin:0!important}
+body.forge-ux-coach #app>.f29-home {padding:7px 9px!important;margin:0 0 6px!important;min-height:0!important;box-shadow:none!important;border-radius:12px!important}
+body.forge-ux-coach #app>.f29-home #welcome {font-size:16px!important}
+body.forge-ux-coach #app>.f29-home #roleInfo {margin:2px 0!important;font-size:11px!important}
+body.forge-ux-coach #app>.f29-home .f29-avatar {width:36px!important;height:36px!important}
+body.forge-ux-coach #app .forge-ux-dashboard {border-radius:13px!important;margin:4px 0!important;padding:7px!important}
+body.forge-ux-coach #forgeHomeTitle {font-size:16px!important;margin:1px 0 5px!important}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home {grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home button {min-height:53px!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;text-align:center!important;font-size:11px!important;line-height:1.15!important;padding:4px 2px!important;gap:3px!important;box-shadow:none!important}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home .forge-home-area {padding:5px 2px 1px!important;margin:3px 0 0!important;font-size:13px!important}
+/* Coach tasks first; personal area second; preserve business grouping and access rules. */
+#mainNav.forge-admin-home [data-forge-area="coaching"]{order:10}#mainNav.forge-admin-home h3[data-forge-area="coaching"]{order:9}
+#mainNav.forge-admin-home [data-forge-area="personal"]{order:20}#mainNav.forge-admin-home h3[data-forge-area="personal"]{order:19}
+body.forge-ux-coach.forge-ux-section-open #app>.f29-home {display:none!important}
+body.forge-ux-coach #sectionContent .stats {gap:4px;margin:6px 0}
+body.forge-ux-coach #sectionContent .f39-screen .stat,body.forge-ux-coach #sectionCard.f39-clients .stat {padding:6px 3px!important}
+body.forge-ux-coach #sectionCard.f39-clients .stats {grid-template-columns:repeat(3,minmax(0,1fr))!important}
+body.forge-ux-coach #sectionCard.f39-clients .stat strong {font-size:18px!important}
+body.forge-ux-coach #sectionContent .f39-filters {flex-wrap:wrap}
+body.forge-ux-coach #sectionContent .f39-filters button {flex:1 1 28%;min-width:0}
+body.forge-ux-coach #sectionContent .f30-info small {overflow-wrap:anywhere!important}
+body.forge-ux-coach #sectionCard {padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))!important}
+body.forge-ux-coach #forgeUxNav {z-index:10001}
+body.forge-ux-coach #app #sectionContent .f68-photo img {width:100%;height:auto;object-fit:contain}
+body.forge-ux-coach footer {padding:8px 8px calc(66px + env(safe-area-inset-bottom,0px))!important;font-size:10px!important}
+/* Client home retains its module visibility checks. */
+body:not(.forge-ux-coach) #app #mainNav button {min-height:72px!important;padding:6px 4px!important;gap:4px!important;font-size:11px!important;box-shadow:none!important}
+body:not(.forge-ux-coach) #app #mainNav button svg {width:23px!important;height:23px!important;min-width:23px!important}
+@media(max-width:340px){html:root body.forge-ux-coach #app #mainNav.forge-admin-home{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
+
 </body>
 </html>
