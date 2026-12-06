@@ -674,6 +674,28 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{global:{fetch:f
 let user=null;
 let role='client';
 
+// Shop: resolve client labels in bounded batches under existing profile RLS.
+async function forgeShopClientNames(rows){
+ const names=new Map();
+ const owner=user?.id;
+ if(role!=='admin'||!owner)return names;
+ const ids=[...new Set((rows||[]).map(r=>r.client_id).filter(Boolean))];
+ try{
+  for(let i=0;i<ids.length;i+=75){
+   const {data,error}=await db.from('profiles').select('id,first_name,last_name,full_name').in('id',ids.slice(i,i+75));
+   if(user?.id!==owner||role!=='admin')return new Map();
+   if(error){console.warn('Forge: nomi clienti shop non disponibili',error.message);continue;}
+   for(const p of data||[]){
+    const name=[p.first_name,p.last_name].filter(Boolean).join(' ').trim()||String(p.full_name||'').trim();
+    if(name)names.set(p.id,name);
+   }
+  }
+ }catch(e){console.warn('Forge: lettura nomi clienti shop non riuscita',e.message);}
+ return names;
+}
+function forgeShopClientLabel(names,id){return names.get(id)||'Cliente non identificato';}
+
+
 // UX 2026.12.06.1: group concurrent private photo signing, with per-file fallback.
 const forgePhotoBatches=new Map();
 function forgeSignPhoto(bucket,path,seconds){
@@ -1824,7 +1846,7 @@ pkg.active?'Disponibile':'Disattivato',
 )
 );
 
-if(pkg.active){
+if(pkg.active&&role!=='admin'){
 
 const method=el('select');
 
@@ -1837,6 +1859,7 @@ method.append(o);
 const feedback=el('div','','status hidden');
 
 const buy=button('Richiedi acquisto',async()=>{
+if(role==='admin')return;
 
 if(!confirm(
 'Richiedere '+pkg.title+' per '+
@@ -2106,6 +2129,8 @@ if(error)throw error;
 if(!root.isConnected)return;
 
 const orders=data||[];
+const clientNames=await forgeShopClientNames(orders);
+if(!root.isConnected)return;
 
 if(role==='admin'){
 
@@ -2186,7 +2211,7 @@ if(role==='admin'){
 
 card.append(el(
 'p',
-'Cliente: '+o.client_id,
+'Cliente: '+forgeShopClientLabel(clientNames,o.client_id),
 'small'
 ));
 
@@ -4544,7 +4569,7 @@ renderShop=async function(){
           card.append(el('p',pkg.description));
         }
 
-        if(pkg.active){
+        if(pkg.active&&role!=='admin'){
 
           const method=selectOptions(
             methods,'bank_transfer'
@@ -4556,6 +4581,7 @@ renderShop=async function(){
           const buy=button(
             'Richiedi acquisto',
             async()=>{
+              if(role==='admin'||user?.id!==account)return;
 
               const chosenMethod=method.value;
               const cash=chosenMethod==='cash';
@@ -4695,6 +4721,8 @@ loadOrders=async function(){
     if(!root.isConnected)return;
 
     const orders=data||[];
+    const clientNames=await forgeShopClientNames(orders);
+    if(!root.isConnected)return;
 
     if(role==='admin'){
 
@@ -4793,7 +4821,7 @@ loadOrders=async function(){
 
         card.append(el(
           'p',
-          'Cliente: '+order.client_id,
+          'Cliente: '+forgeShopClientLabel(clientNames,order.client_id),
           'small'
         ));
 
@@ -4913,6 +4941,8 @@ async function renderCoaching(root){
       return;
     }
 
+    const clientNames=await forgeShopClientNames(data);
+    if(!root.isConnected)return;
     for(const item of data){
 
       const card=el('div','','item');
@@ -4937,7 +4967,7 @@ async function renderCoaching(root){
 
       if(role==='admin'){
         card.append(el(
-          'p','Cliente: '+item.client_id,'small'
+          'p','Cliente: '+forgeShopClientLabel(clientNames,item.client_id),'small'
         ));
       }
 
@@ -6153,6 +6183,8 @@ loadOrders=async function(){
 
       if(!data||data.length<pageSize)break;
     }
+    const clientNames=await forgeShopClientNames(orders);
+    if(!current())return;
 
     root.replaceChildren(
       el('h3',admin?
@@ -6413,7 +6445,7 @@ loadOrders=async function(){
 
           card.append(el(
             'p',
-            'Cliente: '+order.client_id,
+            'Cliente: '+forgeShopClientLabel(clientNames,order.client_id),
             'small'
           ));
 
@@ -6742,6 +6774,8 @@ async function coachingV4(root){
     ))return;
 
     const rows=data||[];
+    const clientNames=await forgeShopClientNames(rows);
+    if(!visibleV4(root,request,account))return;
 
     const filter=selectV4({
       all:'Tutti i percorsi',
@@ -6776,11 +6810,12 @@ async function coachingV4(root){
 
       for(const r of selected){
 
-        const card=el('div','','item');
+        const card=el('div','','item forge-shop-coaching-compact');
 
+        if(admin)card.append(el('h3',forgeShopClientLabel(clientNames,r.client_id)));
         add(
           card,
-          el('h3',r.title||'Coaching'),
+          el(admin?'p':'h3',r.title||'Coaching'),
           el(
             'div',
             Math.max(
@@ -6798,14 +6833,6 @@ async function coachingV4(root){
           )
         );
 
-        if(admin){
-
-          card.append(el(
-            'p',
-            'Cliente: '+r.client_id,
-            'small'
-          ));
-        }
 
         const start=Date.parse(r.starts_on);
         const end=Date.parse(r.expires_on);
@@ -6911,6 +6938,8 @@ renderPackages=async function(){
     )return;
 
     const rows=data||[];
+    const clientNames=await forgeShopClientNames(rows);
+    if(active!=='Pacchetti lezioni'||serial!==request||user?.id!==account)return;
 
     const panel=el(
       'div','','forge-v4-panel'
@@ -6987,7 +7016,7 @@ renderPackages=async function(){
 
         card.append(el(
           'p',
-          'Cliente: '+p.client_id,
+          'Cliente: '+forgeShopClientLabel(clientNames,p.client_id),
           'small'
         ));
       }
@@ -32304,9 +32333,17 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 #sectionContent .f30-panel:not(:has(.f30-compose)){padding:10px!important;margin:7px 0!important}
 
 </style>
+<style id="forge-shop-compact-20261206-6">
+#sectionContent .forge-shop-coaching-compact{padding:10px 12px!important;margin:6px 0!important}
+#sectionContent .forge-shop-coaching-compact h3{font-size:17px!important;margin:0 0 4px!important;line-height:1.2}
+#sectionContent .forge-shop-coaching-compact p{font-size:13px!important;line-height:1.25!important;margin:4px 0!important}
+#sectionContent .forge-shop-coaching-compact .price{font-size:21px!important;line-height:1.2!important;margin:4px 0!important}
+#sectionContent .forge-shop-coaching-compact .forge-v4-progress{height:7px!important;margin:7px 0!important}
+#sectionContent .forge-shop-coaching-compact .calendar-warning{font-size:12px!important;line-height:1.25!important;padding:7px!important;margin:6px 0 0!important}
+</style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.06.5';
+ const version='2026.12.06.6';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
