@@ -2450,13 +2450,14 @@ active==='Prenotazioni'
 );
 }
 
+let forgeCalendarTargetDay=null,forgeCalendarOpenLoad=null;
 function renderCalendar(){
 
 const root=$('sectionContent');
 
 root.replaceChildren();
 
-selectedDay=todayRome();
+selectedDay=forgeCalendarTargetDay||todayRome();forgeCalendarTargetDay=null;
 calendarWeek=monday(selectedDay);
 
 root.append(el(
@@ -2545,7 +2546,7 @@ details.id='calendarDetails';
 
 root.append(details);
 
-loadCalendar();
+forgeCalendarOpenLoad=loadCalendar();
 }
 
 /* CARICAMENTO CALENDARIO */
@@ -4550,30 +4551,34 @@ renderShop=async function(){
           );
 
           const feedback=feedbackBox();
+          const paymentHint=el('p','','small');
 
           const buy=button(
             'Richiedi acquisto',
             async()=>{
 
+              const chosenMethod=method.value;
+              const cash=chosenMethod==='cash';
               if(!confirm(
-                'Acquistare '+pkg.title+
+                (cash?'Inviare al coach una richiesta di acquisto per ':'Acquistare ')+pkg.title+
                 ' per '+money(pkg.price_eur)+'?'
               ))return;
 
               buy.disabled=true;
+              method.disabled=true;
 
               try{
 
                 await call(
                   'forge_shop_create_order',{
                     p_package_id:pkg.id,
-                    p_payment_method:method.value
+                    p_payment_method:chosenMethod
                   }
                 );
 
                 feedbackMessage(
                   feedback,
-                  'Ordine registrato. Attendi conferma.'
+                  cash?'Richiesta inviata. Attendi l’accettazione del coach prima di pagare in contanti.':'Ordine registrato. Attendi conferma.'
                 );
 
                 if(isCurrent(
@@ -4588,19 +4593,23 @@ renderShop=async function(){
                 );
               }finally{
                 buy.disabled=false;
+                method.disabled=false;
               }
             }
           );
+          function refreshPaymentHint(){
+            const cash=method.value==='cash';
+            buy.textContent=cash?'Invia richiesta al coach':'Richiedi acquisto';
+            paymentHint.textContent=cash?'Nessun pagamento anticipato. Il coach può accettare o rifiutare la richiesta.':'La richiesta non esegue il pagamento.';
+          }
+          method.addEventListener('change',refreshPaymentHint);
+          refreshPaymentHint();
 
           add(
             card,
             el('label','Metodo di pagamento'),
             method,
-            el(
-              'p',
-              'La richiesta non esegue il pagamento.',
-              'small'
-            ),
+            paymentHint,
             buy,
             feedback
           );
@@ -6124,7 +6133,7 @@ loadOrders=async function(){
           'activated_package_id,product_type,'+
           'duration_value,duration_unit,'+
           'coaching_starts_on,coaching_expires_on,'+
-          'archived_at,archive_reason'
+          'archived_at,archive_reason,cash_approved_at'
         )
         .order('created_at',{ascending:false})
         .order('id',{ascending:false})
@@ -6184,8 +6193,13 @@ loadOrders=async function(){
 
       statV4(
         stats,
-        'In attesa',
-        String(pending.length)
+        'Da approvare (contanti)',
+        String(pending.filter(o=>o.payment_method==='cash'&&!o.cash_approved_at).length)
+      );
+      statV4(
+        stats,
+        'In attesa di incasso',
+        String(pending.filter(o=>o.payment_method!=='cash'||o.cash_approved_at).length)
       );
 
       statV4(
@@ -6306,6 +6320,11 @@ loadOrders=async function(){
 
         const productType=
           order.product_type||'lessons';
+        const cashPending=order.payment_method==='cash'&&order.payment_status==='pending';
+        const cashAwaitingApproval=cashPending&&!order.cash_approved_at;
+        const orderStatus=cashPending
+          ? (cashAwaitingApproval?'Richiesta in attesa di accettazione':'Vendita accettata · contanti da ricevere')
+          : (labelsV4[order.payment_status]||order.payment_status);
 
         add(
           card,
@@ -6351,9 +6370,7 @@ loadOrders=async function(){
           ),
           el(
             'p',
-            'Stato: '+
-            (labelsV4[order.payment_status]||
-              order.payment_status),
+            'Stato: '+orderStatus,
             order.payment_status==='confirmed'?
               'success':'small'
           ),
@@ -6462,36 +6479,27 @@ loadOrders=async function(){
             !order.archived_at
           ){
 
+            if(cashAwaitingApproval){
+              action('Accetta vendita',()=>{
+                if(!confirm('Accettare la vendita? Nessun incasso verrà registrato e il pacchetto resterà in attesa del pagamento.'))return;
+                execute(()=>rpcV4('forge_shop_approve_cash_v1',{p_order_id:order.id}));
+              });
+            }else{
+              action(
+                'Conferma incasso e attiva',
+                ()=>{
+                  if(!confirm('Hai ricevuto realmente '+money(order.price_eur)+'?'))return;
+                  execute(()=>rpcV4('forge_shop_confirm_order',{p_order_id:order.id}));
+                }
+              );
+            }
             action(
-              'Conferma incasso e attiva',
+              cashAwaitingApproval?'Rifiuta vendita':'Annulla ordine',
               ()=>{
-
-                if(!confirm(
-                  'Hai ricevuto realmente '+
-                  money(order.price_eur)+'?'
-                ))return;
-
-                execute(()=>rpcV4(
-                  'forge_shop_confirm_order',
-                  {p_order_id:order.id}
-                ));
-              }
-            );
-
-            action(
-              'Annulla ordine',
-              ()=>{
-
-                if(!confirm(
-                  'Annullare questo ordine?'
-                ))return;
-
-                execute(()=>rpcV4(
-                  'forge_shop_cancel_order',
-                  {p_order_id:order.id}
-                ));
+                if(!confirm(cashAwaitingApproval?'Rifiutare questa richiesta di acquisto?':'Annullare questo ordine?'))return;
+                execute(()=>rpcV4('forge_shop_cancel_order',{p_order_id:order.id}));
               },
-              'secondary'
+              cashAwaitingApproval?'forge-danger':'secondary'
             );
           }
 
@@ -19335,18 +19343,12 @@ function identity(){
  };
 }
 
+let localOwner=null,localRaw=null,localParsed={};
 function readLocal(){
- if(!user)return {};
-
- try{
- return JSON.parse(
- localStorage.getItem(
- 'forge_personalization_v27_'+user.id
- )||'{}'
- )||{};
- }catch(e){
- return {};
- }
+ if(!user){localOwner=null;localRaw=null;localParsed={};return {};}
+ try{const id=user.id,raw=localStorage.getItem('forge_personalization_v27_'+id)||'{}';
+ if(id!==localOwner||raw!==localRaw){localParsed=JSON.parse(raw)||{};localOwner=id;localRaw=raw;}return localParsed;
+ }catch(e){return {};}
 }
 
 const icons={
@@ -19938,12 +19940,9 @@ function decorateMenu(){
 refreshHome();
 decorateMenu();
 
-setInterval(()=>{
-
- refreshHome();
- decorateMenu();
-
-},1000);
+forgeUiEvery(()=>{refreshHome();decorateMenu();},3000);
+const homeApp=get('app');if(homeApp)new MutationObserver(()=>{refreshHome();decorateMenu();}).observe(homeApp,{attributes:true,attributeFilter:['class']});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshHome();decorateMenu();}});
 
 window.addEventListener('storage',refreshHome);
 
@@ -21145,15 +21144,8 @@ async function loadData(isChat){
      .neq('id',id)
      .limit(1000),
 
-    db.from('forge_lesson_package_summary')
-     .select('*')
-     .limit(1000),
-
-    db.from(CHAT)
-     .select('client_id,body,created_at,read_at,sender_id')
-     .eq('coach_id',id).is('hidden_by_coach_at',null)
-     .order('created_at',{ascending:false})
-     .limit(1000)
+    isChat?Promise.resolve(null):db.from('forge_lesson_package_summary').select('*').limit(1000),
+    isChat?db.from(CHAT).select('client_id,body,created_at,read_at,sender_id').eq('coach_id',id).is('hidden_by_coach_at',null).order('created_at',{ascending:false}).limit(1000):Promise.resolve(null)
    ]);
 
    if(owner()!==id||!admin())return;
@@ -21525,7 +21517,7 @@ async function refresh(){
  }
 }
 
-forgeUiEvery(()=>refresh().catch(console.warn),1500);
+forgeUiEvery(()=>refresh().catch(console.warn),2200);
 
 refresh().catch(console.warn);
 
@@ -21896,7 +21888,7 @@ function update(){
 
 update();
 
-forgeUiEvery(update,1500);
+forgeUiEvery(update,2200);
 
 console.info(
  'FORGE V32 PREMIUM CLIENTS & CHAT ACTIVE'
@@ -26023,7 +26015,7 @@ async function mount(card,root){
    result(db.from('forge_lesson_package_summary')
    .select('*').eq('client_id',id)),
    result(db.from('forge_shop_orders')
-   .select('package_title,price_eur,payment_status,created_at')
+   .select('package_title,price_eur,payment_status,payment_method,cash_approved_at,created_at')
    .eq('client_id',id)
    .order('created_at',{ascending:false})
    .limit(50))
@@ -26048,12 +26040,9 @@ async function mount(card,root){
   (orders||[]).forEach(x=>row(r,
    x.package_title||'Ordine',[
     euro(x.price_eur),
-    ({
-     confirmed:'Confermato',
-     pending:'In attesa',
-     rejected:'Rifiutato',
-     refunded:'Rimborsato'
-    })[x.payment_status]||x.payment_status,
+    x.payment_method==='cash'&&x.payment_status==='pending'
+      ? (x.cash_approved_at?'Vendita accettata · da incassare':'Da approvare')
+      : (({confirmed:'Confermato',pending:'In attesa',rejected:'Rifiutato',refunded:'Rimborsato'})[x.payment_status]||x.payment_status),
     date(x.created_at)
    ]
   ));
@@ -27525,55 +27514,70 @@ panel.style.display='none';
 
 document.body.append(bell,panel);
 
-let owner='';
-let counting=false;
-
-async function count(){
- if(!logged()){
-  owner='';
-  bell.style.display='none';
-  panel.style.display='none';
-  panel.replaceChildren();
-  badge.hidden=true;
-  return;
- }
-
- if(counting||document.hidden)return;
- const id=user.id;
-
- if(owner!==id){
-  owner=id;
-  panel.style.display='none';
-  panel.replaceChildren();
-  badge.hidden=true;
- }
-
- bell.hidden=false;
- bell.style.display='block';
-
- counting=true;try{
- const r=await db
- .from('forge_v60_notifications')
- .select('id',{count:'exact',head:true})
- .eq('recipient_id',id)
- .eq('is_read',false);
-
- if(!logged()||user.id!==id)return;
- if(r.error)return;
-
- const n=r.count||0;
- badge.textContent=n>99?'99+':String(n);
- badge.hidden=n===0;
- }finally{counting=false;}
+let owner='',counting=false,again=false,channel=null,channelSerial=0;
+let revision=0,cache=null,pending=null,eventTimer=null,warmTimer=null,lastCount=null;
+function invalidate(){revision++;cache=null;pending=null;}
+function session(){return logged()?user.id:'';}
+function rows(force=false){
+ const id=session();if(!id)return Promise.reject(Error('Sessione non disponibile'));
+ if(force)invalidate();
+ const rev=revision;
+ if(cache?.id===id&&Date.now()-cache.at<8000)return Promise.resolve(cache.rows);
+ if(pending?.id===id&&pending.rev===rev)return pending.promise;
+ const promise=(async()=>{
+  const r=await db.from('forge_v60_notifications').select('*').eq('recipient_id',id).order('created_at',{ascending:false}).limit(100);
+  if(r.error)throw r.error;
+  if(session()!==id||revision!==rev)throw Error('Notifiche aggiornate: riprova');
+  const data=r.data||[];cache={id,at:Date.now(),rows:data};return data;
+ })();
+ const job={id,rev,promise};pending=job;
+ promise.then(()=>{if(pending===job)pending=null;},()=>{if(pending===job)pending=null;});
+ return promise;
 }
-
+window.forgeNotificationRows=rows;
+window.forgeInvalidateNotificationRows=invalidate;
+function warm(){clearTimeout(warmTimer);const id=session();if(!id||document.hidden)return;warmTimer=setTimeout(()=>{if(session()===id&&!document.hidden)rows().then(()=>{if(session()===id)window.forgeRefreshOpenNotifications?.();}).catch(()=>{});},450);}
+function onChange(id,serial){
+ if(session()!==id||owner!==id||channelSerial!==serial)return;
+ clearTimeout(eventTimer);eventTimer=setTimeout(()=>{
+  if(session()!==id||owner!==id||channelSerial!==serial)return;
+  invalidate();count().catch(console.warn);warm();
+ },200);
+}
+function identity(){
+ const id=session();if(id===owner)return;
+ owner=id;channelSerial++;const serial=channelSerial;
+ if(channel){db.removeChannel(channel).catch(()=>{});channel=null;}
+ clearTimeout(eventTimer);clearTimeout(warmTimer);invalidate();lastCount=null;
+ panel.style.display='none';panel.replaceChildren();badge.hidden=true;
+ bell.hidden=!id;bell.style.display=id?'block':'none';
+ if(!id)return;
+ try{
+  channel=db.channel('forge-notifications-'+id+'-'+serial)
+   .on('postgres_changes',{event:'INSERT',schema:'public',table:'forge_v60_notifications',filter:'recipient_id=eq.'+id},()=>onChange(id,serial))
+   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'forge_v60_notifications',filter:'recipient_id=eq.'+id},()=>onChange(id,serial))
+   .subscribe(status=>{if(status==='SUBSCRIBED'&&session()===id&&serial===channelSerial)count().catch(console.warn);});
+ }catch(e){console.warn('Forge notifiche realtime: fallback polling',e);}
+ warm();
+}
+async function count(){
+ identity();const id=session();if(!id||document.hidden)return;
+ if(counting){again=true;return;}
+ counting=true;const serial=channelSerial;
+ try{
+  const r=await db.from('forge_v60_notifications').select('id',{count:'exact',head:true}).eq('recipient_id',id).eq('is_read',false);
+  if(session()!==id||serial!==channelSerial||r.error)return;
+  const n=r.count||0;
+  if(lastCount!==null&&lastCount!==n){invalidate();warm();}
+  lastCount=n;badge.textContent=n>99?'99+':String(n);badge.hidden=n===0;
+ }finally{counting=false;if(again){again=false;queueMicrotask(()=>count().catch(console.warn));}}
+}
 window.forgeRefreshNotificationCount=()=>count().catch(console.warn);
 forgeUiEvery(()=>count(),15000);
-
-window.addEventListener('focus',()=>{
- count().catch(console.warn);
-});
-
+const app=document.getElementById('app');
+if(app)new MutationObserver(()=>{if(session()!==owner){identity();if(session())count().catch(console.warn);}}).observe(app,{attributes:true,attributeFilter:['class']});
+function resume(){if(!document.hidden){identity();count().catch(console.warn);}}
+window.addEventListener('focus',resume);window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);
 count().catch(console.warn);
 
 })();
@@ -29530,7 +29534,7 @@ async function rpc69(name,args={}){
  const r=await db.rpc(name,args);
 
  if(r.error)throw r.error;
- if(/mark_read|delete.*notification/.test(name))window.forgeRefreshNotificationCount?.();
+ if(/mark_read|delete.*notification/.test(name)){window.forgeInvalidateNotificationRows?.();window.forgeRefreshNotificationCount?.();}
 
  return r.data;
 
@@ -29550,13 +29554,13 @@ async function openBooking69(x,nav,valid,id){
  }
  if(!valid())return false;
  if(active!=='Prenotazioni'&&!document.getElementById('sectionCard')?.classList.contains('hidden')&&!confirm('Aprire la prenotazione? Salva prima eventuali modifiche nella sezione aperta.'))return false;
- if(active!=='Prenotazioni'||!document.getElementById('calendarDetails'))nav.click();
- if(active!=='Prenotazioni'||!document.getElementById('calendarDetails'))throw Error('Impossibile aprire il calendario.');
- if(booking&&/^\d{4}-\d{2}-\d{2}$/.test(booking.booking_date)){
-  selectedDay=booking.booking_date;
-  calendarWeek=monday(selectedDay);
-  await loadCalendar();
- }
+ const targetDay=booking&&/^\d{4}-\d{2}-\d{2}$/.test(booking.booking_date)?booking.booking_date:null;
+ if(active!=='Prenotazioni'||!document.getElementById('calendarDetails')){
+  forgeCalendarTargetDay=targetDay;forgeCalendarOpenLoad=null;
+  try{nav.click();}finally{forgeCalendarTargetDay=null;}
+  if(active!=='Prenotazioni'||!document.getElementById('calendarDetails'))throw Error('Impossibile aprire il calendario.');
+  if(forgeCalendarOpenLoad)await forgeCalendarOpenLoad;
+ }else if(targetDay){selectedDay=targetDay;calendarWeek=monday(selectedDay);await loadCalendar();}
  if(!valid()||active!=='Prenotazioni')return false;
  request++;
  const panel=document.getElementById('forgeV61Notifications');
@@ -29575,7 +29579,7 @@ async function openBooking69(x,nav,valid,id){
  return true;
 }
 
-async function open69(){
+async function open69(force=false){
 
  if(!logged())return;
 
@@ -29608,18 +29612,9 @@ async function open69(){
 
  try{
 
- const r=await db
- .from('forge_v60_notifications')
- .select('*')
- .eq('recipient_id',id)
- .order('created_at',{ascending:false})
- .limit(100);
-
- if(r.error)throw r.error;
+ let rows;try{rows=await window.forgeNotificationRows(force===true);}catch(e){if(!valid()||e.message!=='Notifiche aggiornate: riprova')throw e;rows=await window.forgeNotificationRows();}
 
  if(!valid())return;
-
- const rows=r.data||[];
 
  const unread=rows.filter(
  x=>!x.is_read
@@ -29676,7 +29671,7 @@ async function open69(){
  'f69-delete'
  );
 
- actions.append(markAll,deleteAll);
+ actions.append(button69('Aggiorna',()=>open69(true)),markAll,deleteAll);
 
  panel.append(actions);
 
@@ -29835,6 +29830,12 @@ async function open69(){
  }
 
 }
+
+window.forgeRefreshOpenNotifications=()=>{
+ const panel=document.getElementById('forgeV61Notifications');
+ if(!logged()||!panel||panel.style.display==='none'||!panel.querySelector('.f69-actions')||panel.querySelector('button:disabled'))return;
+ const top=panel.scrollTop;open69().then(()=>{if(panel.style.display!=='none')panel.scrollTop=top;});
+};
 
 function install69(){
 
@@ -30500,6 +30501,7 @@ renderAdminBookings=function(root,bookings){
  E(root,'p','Nessuna prenotazione per questa giornata.');
  }
 
+ const bookingNames=new Map();
  bookings.forEach(b=>{
 
  const card=E(root,'div',undefined,'f82-booking');
@@ -30507,17 +30509,7 @@ renderAdminBookings=function(root,bookings){
 
  const name=E(card,'strong','Caricamento cliente…');
 
- db.from('forge_v4_bookings')
- .select('client_name')
- .eq('booking_id',b.id)
- .maybeSingle()
- .then(({data,error})=>{
- name.textContent=!error&&data?.client_name
- ?data.client_name
- :'Cliente · '+b.client_id.slice(0,8);
- }).catch(()=>{
- name.textContent='Cliente · '+b.client_id.slice(0,8);
- });
+ bookingNames.set(b.id,{node:name,fallback:'Cliente · '+String(b.client_id||'').slice(0,8)});
 
  E(card,'h3',T(b.start_time)+' – '+T(b.end_time));
 
@@ -30591,6 +30583,12 @@ renderAdminBookings=function(root,bookings){
 
  });
 
+for(const ids of Array.from({length:Math.ceil(bookings.length/50)},(_,i)=>bookings.slice(i*50,i*50+50).map(b=>b.id))){
+ db.from('forge_v4_bookings').select('booking_id,client_name').in('booking_id',ids).then(({data,error})=>{
+  const names=new Map((!error&&data||[]).map(b=>[b.booking_id,b.client_name]));
+  for(const id of ids){const entry=bookingNames.get(id);if(entry?.node.isConnected)entry.node.textContent=names.get(id)||entry.fallback;}
+ }).catch(()=>{for(const id of ids){const entry=bookingNames.get(id);if(entry?.node.isConnected)entry.node.textContent=entry.fallback;}});
+ }
 };
 
 renderCalendarSlots=async function(
@@ -32308,7 +32306,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.06.3';
+ const version='2026.12.06.5';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
