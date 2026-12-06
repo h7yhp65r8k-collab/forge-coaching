@@ -32241,7 +32241,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.06.1';
+ const version='2026.12.06.2';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -32505,10 +32505,9 @@ body.forge-ux-coach #sectionContent #forgeV52 .f56-actions {gap:4px!important;ma
 
 
 <style id="forge-ux-performance-20261206">
-/* Full usable width, smaller logo and header; original login UI unchanged. */
-body.forge-ux-coach header {padding:5px 12px!important;min-height:0!important;height:auto!important;background:#08090b!important}
-body.forge-ux-coach header img {width:auto!important;height:52px!important;max-width:180px!important;max-height:52px!important;object-fit:contain!important}
-body.forge-ux-coach.forge-ux-section-open header {display:none!important}
+/* Coach home: restore original V29 logo sizing; keep compact header spacing. */
+body.forge-ux-coach > header {padding:8px 12px!important;min-height:0!important;height:auto!important;background:#000!important}
+body.forge-ux-coach.forge-ux-section-open > header {display:none!important}
 body.forge-ux-coach main {width:100%!important;max-width:850px!important;padding:7px 9px!important;margin:0 auto!important}
 body.forge-ux-coach #app {width:100%!important;max-width:none!important;margin:0!important}
 body.forge-ux-coach #app>.f29-home {padding:7px 9px!important;margin:0 0 6px!important;min-height:0!important;box-shadow:none!important;border-radius:12px!important}
