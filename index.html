@@ -3219,6 +3219,7 @@ booking.status
 )?'confirmed':'';
 
 const card=el('div','','slot '+css);
+card.dataset.bookingId=booking.id;
 
 add(
 card,
@@ -3272,6 +3273,7 @@ booking.status
 )?'confirmed':'';
 
 const card=el('div','','slot '+css);
+card.dataset.bookingId=booking.id;
 
 add(
 card,
@@ -13098,7 +13100,8 @@ if(accountRole==="admin"){
   }
   B(menu,"Esporta PDF",()=>exportPDF(d.title,d.content,d.description,false),"secondary");
   B(menu,"Condividi PDF",()=>exportPDF(d.title,d.content,d.description,true),"secondary");
-  B(menu,"Elimina "+(isClient?"protocollo":"bozza"),async()=>{if(!confirm("Eliminare solo questo modello? Le schede già assegnate non saranno toccate."))return;const r=await c.from("forge_workout_drafts_v2").update({status:"archived",updated_at:new Date().toISOString()}).eq("id",d.id).eq("owner_id",uid).eq("status","draft").select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("Eliminazione non consentita o non confermata.");if(draftId===d.id)resetEditor(draftScope(d));await loadPrograms();},"f17-danger");
+  primary.classList.add("forge-protocol-has-delete");
+  B(primary,"Elimina",async()=>{if(!confirm("Rimuovere questa bozza dall’archivio? Le schede già assegnate non saranno toccate."))return;const r=await c.from("forge_workout_drafts_v2").update({status:"archived",updated_at:new Date().toISOString()}).eq("id",d.id).eq("owner_id",uid).eq("status","draft").select("id");if(r.error)throw r.error;if(!r.data?.length)throw Error("Eliminazione non consentita o non confermata.");if(draftId===d.id)resetEditor(draftScope(d));await loadPrograms();},"f17-danger forge-protocol-delete");
   if(isClient)protocolCards.push({card,title:d.title,client:d.client_id?clientName(d.client_id):""});
  }
  for(const d of allDrafts.filter(d=>!d.client_id&&d.archive_scope==="personal"))showDraft(d,personalRoot);
@@ -13122,6 +13125,13 @@ if(accountRole==="admin"&&p.is_template){
  protocolCards.push({card,title:p.title,client:""});
  B(primary,"Visualizza",async()=>forgeReadOnlyProgram(await forgeProgramData(c,p.id)),"secondary");
  B(primary,"Assegna",()=>assignSavedModel(p));
+ primary.classList.add("forge-protocol-has-delete");
+ B(primary,"Elimina",async()=>{
+  if(!confirm("Eliminare definitivamente il modello ‘"+p.title+"’? Le copie dei clienti non saranno eliminate. I modelli con collegamenti protetti possono essere bloccati."))return;
+  const ok=await rpc("forge_archive_delete_template_v1",{p_template_id:p.id});
+  if(ok!==true)throw Error("Eliminazione non confermata da Supabase.");
+  await loadPrograms();
+ },"f17-danger forge-protocol-delete");
  B(menu,"Modifica esercizi",()=>forgeEditExisting(c,p.id,uid,loadPrograms));
  B(menu,"Rinomina",async()=>{const name=prompt("Nuovo nome",p.title);if(!name?.trim())return;await rpc("forge_archive_manage_template_v2",{p_template_id:p.id,p_action:"rename",p_title:name.trim()});await loadPrograms();});
  B(menu,"Duplica",async()=>{const name=prompt("Nome copia",p.title+" - Copia");if(!name?.trim())return;await rpc("forge_archive_copy_template_v2",{p_template_id:p.id,p_title:name.trim(),p_client_id:null});await loadPrograms();});
@@ -13141,6 +13151,16 @@ if(accountRole==="admin"){
 }else{box=E("div",undefined,groupRoot,"f17-row");primary=menu=box;E("h3",p.title,box);if(p.description)E("p",p.description,box);E("p",status,box);}
 B(primary,"Visualizza scheda",async()=>{const d=await forgeProgramData(c,p.id);forgeReadOnlyProgram(d);},"secondary");
 if(assigned)B(primary,"Modifica",()=>forgeEditExisting(c,p.id,uid,loadPrograms));
+if(accountRole==="admin"){
+ primary.classList.add("forge-protocol-has-delete");
+ B(primary,"Elimina",async()=>{
+  if(p.status==="active")throw Error("La scheda è attiva. Archiviala prima di eliminarla definitivamente.");
+  if(!confirm("Eliminare definitivamente ‘"+p.title+"’? Verranno eliminati anche eventuali sessioni e serie registrate di questa scheda. L’operazione non è reversibile."))return;
+  const ok=await rpc("forge_delete_program_safe",{p_program_id:p.id});
+  if(ok!==true)throw Error("Eliminazione non confermata da Supabase.");
+  await loadPrograms();
+ },"f17-danger forge-protocol-delete");
+}
 if(assigned)B(menu,"Salva copia nell’archivio",async()=>{const name=prompt("Nome del protocollo indipendente",p.title);if(!name?.trim())return;await rpc("forge_archive_create_template_v1",{p_program_id:p.id,p_title:name.trim()});alert("Modello presente nell’archivio. La scheda assegnata resta invariata.");await loadPrograms();},"secondary");
 B(menu,"Esporta PDF",async()=>{
 const d=await rpc("forge_export_workout_v2",{
@@ -29518,6 +29538,43 @@ async function rpc69(name,args={}){
 
 let request=0;
 
+async function openBooking69(x,nav,valid,id){
+ if(!valid())return false;
+ if(window.forgeCanOpenModule&&!window.forgeCanOpenModule('Prenotazioni'))throw Error('Prenotazioni non disponibili con il tuo accesso.');
+ const target=String(x.target_id||'');
+ let booking=null;
+ if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(target)){
+  const q=await db.from('bookings').select('id,booking_date').eq('id',target).eq(role==='admin'?'trainer_id':'client_id',id).maybeSingle();
+  if(q.error)throw q.error;
+  booking=q.data;
+ }
+ if(!valid())return false;
+ if(active!=='Prenotazioni'&&!document.getElementById('sectionCard')?.classList.contains('hidden')&&!confirm('Aprire la prenotazione? Salva prima eventuali modifiche nella sezione aperta.'))return false;
+ if(active!=='Prenotazioni'||!document.getElementById('calendarDetails'))nav.click();
+ if(active!=='Prenotazioni'||!document.getElementById('calendarDetails'))throw Error('Impossibile aprire il calendario.');
+ if(booking&&/^\d{4}-\d{2}-\d{2}$/.test(booking.booking_date)){
+  selectedDay=booking.booking_date;
+  calendarWeek=monday(selectedDay);
+  await loadCalendar();
+ }
+ if(!valid()||active!=='Prenotazioni')return false;
+ request++;
+ const panel=document.getElementById('forgeV61Notifications');
+ if(panel)panel.style.display='none';
+ const card=booking&&Array.from(document.querySelectorAll('#calendarDetails [data-booking-id]')).find(el=>el.dataset.bookingId===String(booking.id));
+ if(card){
+  document.querySelectorAll('.forge-notification-booking-focus').forEach(el=>el.classList.remove('forge-notification-booking-focus'));
+  card.classList.add('forge-notification-booking-focus');
+  requestAnimationFrame(()=>card.scrollIntoView({block:'center',behavior:'smooth'}));
+ }else{
+  document.getElementById('calendarDetails')?.scrollIntoView({block:'start',behavior:'smooth'});
+  alert(booking?'La data è stata aperta, ma la prenotazione non è visibile. Controlla il calendario.':'La prenotazione non è più disponibile o la notifica non contiene un collegamento valido. È stato aperto il calendario.');
+ }
+ await rpc69('forge_v60_mark_read',{p_id:x.id});
+ window.forgeRefreshNotificationCount?.();
+ return true;
+}
+
 async function open69(){
 
  if(!logged())return;
@@ -29698,10 +29755,11 @@ async function open69(){
 
  }
 
- if(x.target_section){
+ const bookingNotice=/^booking(?:_|$)/i.test(String(x.event_type||''))||/prenotazion|booking|calendar|agenda/i.test(String(x.target_section||''));
+ if(x.target_section||bookingNotice){
 
  const alias={'forge training':'allenamento','forge performance':'allenamento','forge calendar':'prenotazioni','forge clients':'i miei clienti','forge client manager':'i miei clienti','chat':'forge chat','progress':'progress evolution','check':'progress evolution','forge check':'progress evolution'};
- const raw=String(x.target_section).trim().toLowerCase();const destination=role==='admin'&&(/feedback/.test(raw)||/feedback/i.test(String(x.title||'')))?'feedback':alias[raw]||raw;
+ const raw=String(x.target_section||'').trim().toLowerCase();const destination=bookingNotice?'prenotazioni':role==='admin'&&(/feedback/.test(raw)||/feedback/i.test(String(x.title||'')))?'feedback':alias[raw]||raw;
  const nav=[...
  document.querySelectorAll(
  '#mainNav button'
@@ -29718,13 +29776,15 @@ async function open69(){
  );
 
  if(nav
- &&nav.getClientRects().length
+ &&(role==='admin'||nav.getClientRects().length)
  &&!nav.disabled
- &&nav.dataset.f50Locked!=='1'){
+ &&nav.dataset.f50Locked!=='1'
+ &&(!window.forgeCanOpenModule||window.forgeCanOpenModule(nav.dataset.section||destination))){
 
- card.append(button69(
- 'Apri sezione',
+ const openAction=button69(
+ destination==='prenotazioni'?(role==='admin'?'Gestisci prenotazione':'Apri prenotazione'):'Apri sezione',
  async()=>{
+ if(destination==='prenotazioni'){await openBooking69(x,nav,valid,id);return;}
 
  if(window.forgeCanOpenModule&&!window.forgeCanOpenModule(nav.dataset.section||destination))throw Error('Sezione non disponibile con il tuo accesso.');
  let opened=false;
@@ -29744,7 +29804,14 @@ async function open69(){
  window.forgeRefreshNotificationCount?.();
 
  }
- ));
+ );
+ card.append(openAction);
+ if(destination==='prenotazioni'){
+  openAction.classList.add('forge-booking-notification-open');
+  const title=card.querySelector('strong');
+  if(title){title.classList.add('forge-notification-title-link');title.tabIndex=0;title.setAttribute('role','button');title.onclick=()=>openAction.click();title.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openAction.click();}};}
+  const message=card.querySelector('p');if(message){message.classList.add('forge-notification-title-link');message.onclick=()=>openAction.click();}
+ }
 
  }
 
@@ -32241,7 +32308,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.06.2';
+ const version='2026.12.06.3';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -32538,6 +32605,16 @@ body.forge-ux-coach footer {padding:8px 8px calc(66px + env(safe-area-inset-bott
 body:not(.forge-ux-coach) #app #mainNav button {min-height:72px!important;padding:6px 4px!important;gap:4px!important;font-size:11px!important;box-shadow:none!important}
 body:not(.forge-ux-coach) #app #mainNav button svg {width:23px!important;height:23px!important;min-width:23px!important}
 @media(max-width:340px){html:root body.forge-ux-coach #app #mainNav.forge-admin-home{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
+
+
+<style id="forge-safe-delete-notification-20261206">
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-primary.forge-protocol-has-delete {grid-template-columns:repeat(3,minmax(0,1fr))!important}
+body.forge-ux-coach #sectionContent #f18-programs .forge-protocol-delete {color:#ffd2d2!important;background:#35191e!important;border:1px solid #a85860!important;box-shadow:none!important}
+#forgeV61Notifications {z-index:10002!important;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))!important}
+#forgeV61Notifications .forge-booking-notification-open {display:block!important;width:100%;min-height:44px;margin:6px 0 0!important}
+#forgeV61Notifications .forge-notification-title-link {cursor:pointer}
+#calendarDetails .forge-notification-booking-focus {outline:2px solid #e9c675!important;outline-offset:3px;scroll-margin-block:85px}
 </style>
 
 </body>
