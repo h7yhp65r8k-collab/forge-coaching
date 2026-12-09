@@ -2,10 +2,20 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="dark">
+<style id="forge-first-paint-20261209">
+/* Set the canvas and safe-area background before any script or asset loads. */
+html{min-height:100%;background-color:var(--bg,#08090b);color-scheme:dark;}
+body{margin:0;min-height:100vh;background-color:var(--bg,#08090b);color:#f5f5f5;}
+#forgeBrandHeader{background-color:#000;}
+#forgeBrandHeader>img{background-color:#000;object-fit:contain;}
+#loading{background-color:#111216;color:#e9c675;}
+</style>
+
    <link rel="apple-touch-icon" href="./forge-logo.png?v=2">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="manifest" href="./manifest.webmanifest">
-<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#08090b">
 <title>Forge Coaching Premium</title>
@@ -522,7 +532,7 @@ for(const u of [...new Set(valid)]){const a=document.createElement("a");a.href=u
 <img
 src="./forge-logo.png?v=3"
 alt="Forge Coaching Alessandro Nicelli"
-fetchpriority="high" decoding="async"
+fetchpriority="high" decoding="sync"
 style="display:block;width:100%;max-width:380px;height:auto;margin:0 auto;"
 >
 </header>
@@ -593,10 +603,10 @@ placeholder="Conferma password">
 <h3 class="forge-home-area" data-forge-area="business">Gestione attività <small>Agenda, accessi e pagamenti</small></h3>
 <button type="button" id="forgeHomePersonalArchive" data-forge-shortcut="personal-archive">Le mie schede</button>
 <button type="button" id="forgeHomePersonalPerformance" data-forge-shortcut="personal-performance">Le mie performance</button>
-<button type="button" id="forgeHomeClientArchive" data-forge-shortcut="client-archive">Schede clienti</button>
+<button type="button" id="forgeHomeClientArchive" data-forge-shortcut="client-home">Training clienti</button>
 <button data-section="Allenamento">Allenamento</button>
 <button data-section="Forge Nutrition">Forge Nutrition</button>
-<button type="button" data-section="Forge Daily" id="forgeDailyNav" data-f79-icon="◉">Forge Daily</button>
+<button type="button" data-section="Forge Daily" id="forgeDailyNav" data-f79-icon="◉">Obiettivi giornalieri</button>
 <button data-section="Forge Hydration">Forge Hydration</button>
 <button data-section="Forge Weight">Forge Weight</button>
 <button data-section="Progress Evolution">Progress Evolution</button>
@@ -741,7 +751,7 @@ function forgeOpenTrainingWorkspace(entry){
  if(!user||role!=='admin')return;
  forgeTrainingEntry={entry,serial:serial+1,owner:user.id};
  section('Allenamento');
- forgeTrainingEntry={entry,serial,owner:user.id};
+ if(active==='Allenamento'&&forgeTrainingEntry?.owner===user?.id)forgeTrainingEntry.serial=serial;
 }
 // Single authoritative classification for the coach's client directory.
 function forgeClientListState(account, mode){
@@ -10704,6 +10714,78 @@ clearInterval(timer);clock();
 timer=setInterval(()=>{if(running){elapsed=forgeClockBase+Math.max(0,Math.floor((Date.now()-forgeClockAnchor)/1000));clock();}},1000);
 }
 
+const forgeRestTimers=new Map();
+function forgeRestClear(id,owner){const key=owner+":"+id;const state=forgeRestTimers.get(key);if(state)clearInterval(state.tick);forgeRestTimers.delete(key);try{sessionStorage.removeItem("forge_rest_"+key);}catch(e){}}
+function forgeRestMount(parent,id,owner){
+ const key=owner+":"+id;let old=forgeRestTimers.get(key);if(old)clearInterval(old.tick);
+ const root=document.createElement("div");root.className="ftCard forge-rest-card";
+ const caption=document.createElement("strong");caption.textContent="Recupero";
+ const clock=document.createElement("span");clock.setAttribute("role","timer");clock.textContent="—";
+ const stop=document.createElement("button");stop.type="button";stop.textContent="Ferma";stop.className="secondary";
+ root.append(caption,clock,stop);parent.append(root);
+ let deadline=old?.deadline||0;try{deadline=deadline||Number(sessionStorage.getItem("forge_rest_"+key))||0;}catch(e){}
+ const state={deadline,tick:null};forgeRestTimers.set(key,state);
+ function save(){try{if(state.deadline)sessionStorage.setItem("forge_rest_"+key,String(state.deadline));else sessionStorage.removeItem("forge_rest_"+key);}catch(e){}}
+ function draw(){if(!root.isConnected||typeof user!=="undefined"&&user?.id!==owner){clearInterval(state.tick);return;}const left=Math.max(0,Math.ceil((state.deadline-Date.now())/1000));if(!state.deadline){clock.textContent="—";stop.disabled=true;return;}clock.textContent=left?String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0"):"Recupero terminato";stop.disabled=!left;if(!left){state.deadline=0;save();clearInterval(state.tick);try{navigator.vibrate?.(150);}catch(e){}}}
+ function run(){clearInterval(state.tick);draw();if(state.deadline)state.tick=setInterval(draw,250);}
+ stop.onclick=()=>{state.deadline=0;save();run();};run();
+ return {start(seconds){if(!Number.isFinite(seconds)||seconds<=0)return;state.deadline=Date.now()+Math.min(seconds,3600)*1000;save();run();}};
+}
+
+let adaptiveStarting=false;
+async function adaptiveBuilder(type,day=null,program=null){
+const owner=uid;
+if(!owner||adaptiveStarting)return;
+const active=await rpc("forge_v511_current");if((Array.isArray(active)?active[0]:active)?.session_id){await home();throw Error("Hai già un allenamento in corso. Riprendilo prima di iniziarne un altro.");}
+if(uid!==owner)return;
+let initial=[];
+if(type==="alternative"){
+ const r=await db.from("forge_v4_workout_items").select("*").eq("workout_day_id",day.id).is("archived_at",null).order("exercise_order");if(r.error)throw r.error;initial=r.data||[];
+ if(!initial.length)throw Error("La giornata non contiene esercizi.");
+}
+if(uid!==owner)return;
+content.replaceChildren();
+const labels={alternative:"Allenamento alternativo",free:"Allenamento libero",extra:"Allenamento extra"};
+const heading=document.createElement("h3");heading.textContent=labels[type];content.append(heading);
+const note=document.createElement("p");note.className="small";note.textContent=type==="alternative"?"Modifica una copia della giornata: la scheda originale rimane invariata.":"Costruisci la sessione: le serie salvate confluiranno nello storico e nelle performance esistenti.";content.append(note);
+function field(parent,label,value,type="text"){
+ const wrap=document.createElement("label");wrap.textContent=label;const n=document.createElement("input");n.type=type;n.value=value??"";if(type==="number")n.step="any";wrap.append(n);parent.append(wrap);return n;
+}
+const title=field(content,"Titolo",type==="alternative"?day.title+" · Alternativo":labels[type]);title.maxLength=160;
+const list=document.createElement("div");content.append(list);const entries=[];
+function addExercise(item={}){
+ const row=document.createElement("div");row.className="ftCard forge-adaptive-item";list.append(row);
+ const name=field(row,"Esercizio",item.exercise_name||"");name.maxLength=160;
+ const search=document.createElement("div");row.append(search);
+ button("Cerca nel catalogo",async()=>{if(name.value.trim().length<2)throw Error("Inserisci almeno due caratteri.");const data=await rpc("forge_training_v8_search_exercises",{p_search:name.value.trim(),p_limit:12});search.replaceChildren();for(const x of data||[]){const label=x.exercise_name||x.name||x.title;if(label)button(label,()=>{name.value=label;search.replaceChildren();},search);}if(!search.children.length)search.textContent="Nessuna corrispondenza: puoi usare il nome inserito.";},row);
+ const sets=field(row,"Serie",item.sets??3,"number"),reps=field(row,"Ripetizioni / durata",item.repetitions??"10"),kg=field(row,"Carico kg",item.load_kg??"","number"),rir=field(row,"RIR",item.rir??"","number"),rest=field(row,"Recupero secondi",item.rest_seconds??90,"number"),notes=field(row,"Note",item.instructions??"");
+ const entry={row,read(){const n=name.value.trim(),s=Number(sets.value),r=reps.value.trim(),k=kg.value===""?null:Number(kg.value),ri=rir.value===""?null:Number(rir.value),rs=rest.value===""?null:Number(rest.value);if(!n||!r||!Number.isInteger(s)||s<1||s>100||k!==null&&(!Number.isFinite(k)||k<0||k>2000)||ri!==null&&(!Number.isFinite(ri)||ri<0||ri>10)||rs!==null&&(!Number.isInteger(rs)||rs<0||rs>3600))throw Error("Controlla i dati di "+(n||"ogni esercizio"));return {exercise_name:n,sets:s,repetitions:r,load_kg:k,rir:ri,rest_seconds:rs,instructions:notes.value.trim()||null};}};
+ entries.push(entry);button("Rimuovi esercizio",()=>{entries.splice(entries.indexOf(entry),1);row.remove();},row);
+}
+// Preserve complete original set blocks when starting an untouched alternative: the RPC copies the original day when p_items is null.
+if(type==="alternative"){
+ const keep=document.createElement("button");keep.type="button";keep.textContent="Inizia copia esatta della giornata";content.append(keep);
+ keep.onclick=async()=>{if(adaptiveStarting)return;keep.disabled=true;try{await startAdaptive(null);}catch(e){message(e.message||String(e));}finally{keep.disabled=false;}};
+ const explain=document.createElement("p");explain.className="small";explain.textContent="La copia esatta conserva anche i blocchi di serie originali. Se personalizzi qui, viene creato un nuovo piano semplice per gli esercizi scelti.";content.append(explain);
+}
+initial.length?initial.forEach(addExercise):addExercise();
+button("+ Aggiungi esercizio",()=>addExercise(),content);
+button("Inizia "+labels[type].toLowerCase(),()=>startAdaptive(entries.map(x=>x.read())),content);
+button("Indietro",()=>type==="alternative"?openProgram(program):home(),content);
+async function startAdaptive(items){
+ if(adaptiveStarting||uid!==owner||!user||user.id!==owner)throw Error("Sessione account cambiata.");
+ const t=title.value.trim();if(!t||t.length>160||items!==null&&(!items.length||items.length>100))throw Error("Inserisci titolo e da 1 a 100 esercizi.");
+ if(!confirm("Iniziare "+labels[type].toLowerCase()+"?"))return;
+ adaptiveStarting=true;
+ try{
+ const current=await rpc("forge_v511_current");if((Array.isArray(current)?current[0]:current)?.session_id)throw Error("Hai già un allenamento in corso.");
+ const result=await rpc("forge_adaptive_start_v1",{p_training_type:type,p_title:t,p_original_day_id:day?.id||null,p_items:items});
+ const id=result?.session_id,dayId=result?.workout_day_id;if(!id||!dayId)throw Error("Sessione non identificata: riapri Allenati e verifica la sessione in corso. Non ripetere l'avvio.");
+ if(uid!==owner||user?.id!==owner)return;
+ sessionId=id;startClock(0,true);await openDay(dayId,result.program_id,true);
+ }finally{adaptiveStarting=false;}
+}
+}
 async function home(){
 db=findDB();
 if(!db) throw Error(
@@ -10730,14 +10812,27 @@ button("Riprendi allenamento in corso",()=>openDay(active.workout_day_id,null,tr
 button("Annulla allenamento in corso",()=>cancelLiveSession());
 }
 
-if(role!=="admin"){button("Crea programma",createProgram);button("Storico allenamenti",history);}
-
+if(!active?.session_id){
+const modes=document.createElement("div");modes.className="ftCard forge-adaptive-modes";
+const h=document.createElement("h3");h.textContent="Scegli come allenarti";modes.append(h);content.append(modes);
+button("Allenamento libero",()=>adaptiveBuilder("free"),modes);
+button("Allenamento extra",()=>adaptiveBuilder("extra"),modes);
+const hint=document.createElement("p");hint.className="small";hint.textContent="Per sostituire una giornata programmata, apri la scheda attiva e scegli Allenamento alternativo.";modes.append(hint);
+}
+const ownerAtLoad=uid, viewAtLoad=content.firstChild;
 const r=await db.rpc("forge_personal_active_programs_v1");
+if(user?.id!==ownerAtLoad||uid!==ownerAtLoad||$("ftPanel").hidden||content.firstChild!==viewAtLoad)return;
 
-if(r.error) throw r.error;
+if(r.error){const note=document.createElement("p");note.textContent="Schede non disponibili: "+r.error.message;content.append(note);return;}
 
-const canManage=(r.data||[]).some(p=>p.owner_id===uid)?await rpc("is_forge_admin"):false;
+const canManage=false; // Management remains in the dedicated archive, not in Allenati.
+const adaptiveIds=new Set();
+try{const ar=await db.from("forge_adaptive_training_v1").select("session_id").eq("owner_id",uid);if(!ar.error){const ids=(ar.data||[]).map(x=>x.session_id).filter(Boolean);for(let i=0;i<ids.length;i+=75){const sr=await db.from("forge_workout_sessions").select("program_id").in("id",ids.slice(i,i+75));if(!sr.error)for(const x of sr.data||[])if(x.program_id)adaptiveIds.add(x.program_id);}}}catch(e){console.warn("Forge adaptive directory",e);}
+if(user?.id!==ownerAtLoad||uid!==ownerAtLoad||$("ftPanel").hidden||content.firstChild!==viewAtLoad)return;
+let visiblePrograms=0;
 for(const p of r.data||[]){
+if(adaptiveIds.has(p.id)||p.client_id!==uid||p.status!=="active"||p.is_template===true||p.archived_at!=null)continue;
+visiblePrograms++;
 const card=document.createElement("div");
 card.className="ftCard";
 card.innerHTML=`
@@ -10762,9 +10857,9 @@ button("Elimina definitivamente",async()=>{if(!confirm("Eliminare definitivament
 
 }
 
-if(!r.data?.length){
+if(!visiblePrograms){
 content.insertAdjacentHTML("beforeend",
-"<p>Nessun programma disponibile.</p>");
+"<p>Nessuna scheda attiva. Puoi comunque iniziare un allenamento libero o extra qui sopra.</p>");
 }
 }
 
@@ -10858,8 +10953,9 @@ content.appendChild(card);
 
 button("Inizia allenamento",
 ()=>openDay(d.id,p.id,false),card);
+if(p.status==="active"&&!p.is_template){button("Allenamento alternativo",()=>adaptiveBuilder("alternative",d,p),card);}
 
-if(p.owner_id===uid){
+if(false && p.owner_id===uid){
 button("Modifica esercizi",
 ()=>editDay(d,p),card);
 }
@@ -10914,7 +11010,7 @@ async function cancelLiveSession(){
 if(!sessionId||!confirm("Annullare questa sessione? Non sarà conteggiata come completata."))return;
 const ok=await rpc("forge_v511_cancel",{p_session_id:sessionId});
 if(ok!==true)throw Error("Annullamento non confermato.");
-running=false;clearInterval(timer);sessionId=null;elapsed=0;clock();await home();message("Allenamento annullato.");
+forgeRestClear(sessionId,uid);running=false;clearInterval(timer);sessionId=null;elapsed=0;clock();await home();message("Allenamento annullato.");
 }
 async function openDay(dayId,programId,recover){
 
@@ -10944,6 +11040,9 @@ const logs=await db.from("forge_training_v6_set_logs")
 if(logs.error) throw logs.error;
 
 content.innerHTML="<h3>Allenamento in corso</h3>";
+const rest=forgeRestMount(content,sessionId,uid);
+try{const meta=await db.from("forge_adaptive_training_v1").select("training_type").eq("session_id",sessionId).maybeSingle();const labels={alternative:"Alternativo",free:"Libero",extra:"Extra"};if(!meta.error&&labels[meta.data?.training_type]){const badge=document.createElement("p");badge.className="small";badge.textContent="Allenamento "+labels[meta.data.training_type]+" · storico unico";content.prepend(badge);}}catch(e){console.warn("Forge adaptive label",e);}
+
 
 button("Pausa",async()=>{
 await rpc("forge_v511_pause",{
@@ -10973,6 +11072,7 @@ ${esc(item.repetitions)} ripetizioni</p>
 <small>Ripetizioni / Kg / RIR</small>
 `;
 content.appendChild(card);
+if(window.forgeAttachExerciseMedia)window.forgeAttachExerciseMedia(card,item);
 
 let nextSet=0;
 const itemLogs=(logs.data||[]).filter(x=>x.workout_item_id===item.id);
@@ -11038,6 +11138,7 @@ p_set_type:"working"
 b.textContent="✓";
 b.style.color="#75d69a";
 message("Serie registrata.");
+rest.start(Number(forgeSetTarget(item,i).rest_seconds??item.rest_seconds??0));
 });
 }finally{
 b.disabled=false;
@@ -11078,6 +11179,7 @@ p_effort:Number(effort),
 p_feedback:$("ftFeedback").value
 });
 if(finishResult===false)throw Error("Chiusura non confermata.");
+forgeRestClear(sessionId,uid);
 
 running=false;
 clearInterval(timer);
@@ -12647,7 +12749,7 @@ async function saveDraft(content=null){
  if(!draftId)throw Error("Salvataggio bozza non confermato.");
  return draftId;
 }
-E("label","Destinazione",editor);const scopePicker=E("select",undefined,editor);
+E("label","Destinazione",editor).classList.add("forge-scope-label");const scopePicker=E("select",undefined,editor);scopePicker.classList.add("forge-scope-picker");target.classList.add("forge-client-picker");
 scopePicker.append(new Option("Archivio personale","personal"),new Option("Archivio schede clienti","clients"));
 scopePicker.addEventListener("change",()=>{archiveScope=scopePicker.value;if(archiveScope==="personal")target.value="";});
 target.addEventListener("change",()=>{if(target.value){archiveScope="clients";scopePicker.value="clients";}});
@@ -12675,7 +12777,7 @@ async function publishSimple(person){
  await returnToArchive(archiveScope);
 }
 B(editor,"Salva scheda nell’archivio",()=>publishSimple(false));
-B(editor,"Assegna al cliente selezionato",()=>publishSimple(true));
+B(editor,"Assegna al cliente selezionato",()=>publishSimple(true)).classList.add("forge-client-assignment");
 
 async function loadDrafts(){ /* Drafts are displayed only by loadPrograms. */ }
 
@@ -13277,6 +13379,10 @@ rows(c.from("forge_workout_sessions")
 
 if(request!==performanceRevision||!stats.isConnected)return;
 const includedSessions=sessions.filter(x=>!x.forge_excluded_from_stats&&localDay(x.started_at)>=start);
+// Read adaptive metadata for visible history only; never use it to calculate or alter volume.
+const adaptiveTypes=new Map();
+const adaptiveHistoryIds=sessions.filter(x=>localDay(x.started_at)>=start).map(x=>x.id);
+try{for(let i=0;i<adaptiveHistoryIds.length;i+=75){if(request!==performanceRevision||!stats.isConnected)return;const q=await c.from("forge_adaptive_training_v1").select("session_id,training_type").eq("owner_id",person).in("session_id",adaptiveHistoryIds.slice(i,i+75));if(q.error)break;for(const x of q.data||[])adaptiveTypes.set(x.session_id,x.training_type);}}catch(e){console.warn("Forge adaptive history",e);}
 const effort=[];
 for(let i=0;i<includedSessions.length;i+=40){
  if(request!==performanceRevision||!stats.isConnected)return;
@@ -13413,6 +13519,8 @@ hour:"2-digit",minute:"2-digit"
 }),row);
 
 const display=forgeSessionDisplay(s);
+const adaptiveLabel={alternative:"Alternativo",free:"Libero",extra:"Extra"}[adaptiveTypes.get(s.id)];
+if(adaptiveLabel)E("p","Allenamento "+adaptiveLabel,row,"small");
 E("p","⏱ Durata: "+display.duration,row);
 E("p","Feedback: "+display.feedback,row);
 E("p",s.forge_excluded_from_stats?
@@ -13545,7 +13653,7 @@ initializedUser=uid;
 
 editor.addEventListener("toggle",()=>{
 if(editor.open)
-initialize().then(()=>{if(accountRole==="admin"&&!days.some(d=>d.exercises.some(x=>String(x.exercise_name||"").trim()))&&!draftId){const entry=forgeTrainingWorkspace();if(entry){archiveScope=entry.startsWith("client")?"clients":"personal";scopePicker.value=archiveScope;}}if(accountRole==="admin"&&!days.length){days=[{title:"Giorno 1",exercises:[blank()]}];renderEditor();}}).catch(e=>alert(e.message));
+initialize().then(()=>{if(accountRole==="admin"){const entry=forgeTrainingWorkspace();if(entry){const desired=entry.startsWith("client")?"clients":"personal";if(archiveScope!==desired&&(draftId||days.some(d=>d.exercises.some(x=>String(x.exercise_name||"").trim())))){if(!confirm("Aprire l’altro archivio? Le modifiche non salvate della scheda in corso saranno abbandonate; le bozze già salvate restano disponibili.")){const outer=document.getElementById("f18-editor");if(outer)outer.open=false;return;}resetEditor(desired);}archiveScope=desired;scopePicker.value=desired;if(desired==="personal")target.value="";}}if(accountRole==="admin"&&!days.length){days=[{title:"Giorno 1",exercises:[blank()]}];renderEditor();}}).catch(e=>alert(e.message));
 });
 
 programs.addEventListener("toggle",()=>{
@@ -13833,21 +13941,15 @@ const entry=forgeTrainingWorkspace();
 if(entry)menu.dataset.workspace=entry.startsWith("personal")?"personal":"clients";
 if(entry)menu.dataset.entry=entry;
 if(role==='admin'){
- const paths=make('div','','forge-workspace-switch');
- const personal=make('button','Training personale'), clients=make('button','Training clienti');
- for(const b of [personal,clients])b.type='button';
- personal.setAttribute('aria-pressed',String(menu.dataset.workspace==='personal'));
- clients.setAttribute('aria-pressed',String(menu.dataset.workspace==='clients'));
- personal.onclick=()=>{if(menu.dataset.workspace==='personal')return;if(!confirm('Passare al Training personale? Salva prima eventuali bozze.'))return;forgeOpenTrainingWorkspace('personal-home');};
- clients.onclick=()=>{if(menu.dataset.workspace==='clients')return;if(!confirm('Passare al Training clienti? Salva prima eventuali bozze.'))return;forgeOpenTrainingWorkspace('client-home');};
- paths.append(personal,clients);menu.append(paths);
+ const title=make('h3',menu.dataset.workspace==='clients'?'Training clienti':'Training personale','forge-training-workspace-title');
+ menu.append(title);
 }
 
 const train=createGroup(
 menu,
 "f18-train",
 "Allenati",
-"Scheda attiva, timer, serie e carichi"
+"Scheda attiva · Libero · Alternativo · Extra"
 );
 
 const editor=createGroup(
@@ -14912,10 +15014,10 @@ function mountTraining(){
  box.id="forge21-train";
 
  E("p",
- "Apri la tua scheda e registra l'allenamento.",
+ "Allenati con la tua scheda oppure crea una sessione libera o extra.",
  box,"small");
 
- B(box,"Apri scheda e timer",()=>{
+ B(box,"Scegli come allenarti",()=>{
  const launch=$("ftLaunch");
 
  if(!launch)
@@ -20239,6 +20341,7 @@ async function clientManager(chatOnly=false){
   });
 
   root.replaceChildren();
+  if(!chatOnly){const training=node('button','Training clienti');training.type='button';training.className='secondary';training.onclick=()=>forgeOpenTrainingWorkspace('client-home');root.append(training);}
 
   const stats=node('div','','stats');
 
@@ -24413,7 +24516,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-section],button');
  if(!b)return;
 
- const name=b.dataset.section||((b.id==='ftLaunch'||b.textContent.trim()==='Apri scheda e timer')?'Allenamento':'');
+ const name=b.dataset.section||((b.id==='ftLaunch'||['Apri scheda e timer','Scegli come allenarti'].includes(b.textContent.trim()))?'Allenamento':'');
  const key=keyFor(name);
 
  if(key&&!window.forgeCanOpenModule(name)){
@@ -30035,7 +30138,7 @@ function mount(){
  }
 
  nav.querySelectorAll('button').forEach((b,i)=>{
- b.dataset.f79Icon=({'personal-archive':'▣','personal-performance':'↗','client-archive':'▤','client-feedback':'✉'}[b.dataset.forgeShortcut])||(b===c?'♥':icons[i%icons.length]);
+ b.dataset.f79Icon=({'personal-archive':'▣','personal-performance':'↗','client-archive':'▤','client-home':'▤','client-feedback':'✉'}[b.dataset.forgeShortcut])||(b===c?'♥':icons[i%icons.length]);
  });
 
  const studio=get('fs40');
@@ -31753,7 +31856,7 @@ document.addEventListener("click",function(e){
  return;
  }
 
- if(b.textContent.trim()==="Apri scheda e timer"||
+ if(b.textContent.trim()==="Scegli come allenarti"||
  b.id==="ftLaunch"){
  if(window.forgeCanOpenModule&&!window.forgeCanOpenModule("Allenamento"))return;
 
@@ -32275,7 +32378,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.09.1';
+ const version='2026.12.09.3';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -32658,15 +32761,42 @@ body.forge-ux-coach #sectionContent .f68-photo img{content-visibility:auto;conta
   quick.append(grid);dash.before(quick);
  }
  const cover=byId('f29Cover');
- if(cover){const toggle=B('Espandi',()=>{if(!isCoach())return;const open=cover.classList.toggle('forge-cover-expanded');toggle.textContent=open?'Riduci':'Espandi';toggle.setAttribute('aria-expanded',String(open));});toggle.id='forgeCoverToggle';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Espandi o riduci copertina');cover.append(toggle);
-  const reset=()=>{cover.classList.remove('forge-cover-expanded');toggle.textContent='Espandi';toggle.setAttribute('aria-expanded','false');};
-  const img=cover.querySelector('img');if(img){img.decoding='async';}
-  // La visibilità dell'app non modifica lo stato scelto per la copertina.
-  const sectionCard=byId('sectionCard');
-  // Mantieni la scelta di espansione durante la navigazione fra moduli.
-  let prevWidth=window.innerWidth,prevHeight=window.innerHeight,resizeFrame=0;
-  const resized=()=>{if(resizeFrame)return;resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;const w=window.innerWidth,h=window.innerHeight;/* layout responsive: non azzerare la scelta durante resize o tastiera */prevWidth=w;prevHeight=h;});};
-  window.addEventListener('resize',resized,{passive:true});
+ if(cover){
+  // One per-account owner of the explicit cover preference. Navigation never resets it.
+  const prefPrefix='forge_home_cover_expanded_v2_';
+  const remembered=new Map();
+  let owner=null,expanded=true;
+  const accountId=()=>typeof user!=='undefined'&&user&&role==='admin'?String(user.id):null;
+  function readPreference(id){
+   if(remembered.has(id))return remembered.get(id);
+   let value=true; // The coach's requested initial state is expanded.
+   try{const saved=localStorage.getItem(prefPrefix+id);if(saved==='0'||saved==='1')value=saved==='1';}catch(e){}
+   remembered.set(id,value);return value;
+  }
+  function syncCover(){
+   const id=accountId();
+   if(id!==owner){owner=id;expanded=id?readPreference(id):false;}
+   const open=!!id&&expanded;
+   if(cover.classList.contains('forge-cover-expanded')!==open)cover.classList.toggle('forge-cover-expanded',open);
+   const label=open?'Riduci':'Espandi';
+   if(toggle.textContent!==label)toggle.textContent=label;
+   if(toggle.getAttribute('aria-expanded')!==String(open))toggle.setAttribute('aria-expanded',String(open));
+  }
+  const toggle=B('Espandi',()=>{
+   if(!isCoach())return;
+   syncCover();if(!owner)return;
+   expanded=!expanded;remembered.set(owner,expanded);
+   try{localStorage.setItem(prefPrefix+owner,expanded?'1':'0');}catch(e){}
+   syncCover();
+  });
+  toggle.id='forgeCoverToggle';toggle.setAttribute('aria-label','Espandi o riduci copertina');cover.append(toggle);
+  const img=cover.querySelector('img');if(img)img.decoding='async';
+  const observer=new MutationObserver(syncCover);
+  for(const el of [byId('app'),byId('sectionCard'),cover])if(el)observer.observe(el,{attributes:true,attributeFilter:el===cover?['class','hidden']:['class']});
+  window.addEventListener('pageshow',syncCover);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncCover();});
+  window.addEventListener('storage',e=>{if(owner&&e.key===prefPrefix+owner){remembered.delete(owner);expanded=readPreference(owner);syncCover();}});
+  syncCover();
  }
  // Admin package view: one query for lesson cards and totals; coaching loaded only on demand.
  function progressV4(root,value){const bar=E('div','','forge-v4-progress'),fill=E('div','','forge-v4-progress-fill');fill.style.width=Math.max(0,Math.min(100,value))+'%';bar.append(fill);root.append(bar);}
@@ -32816,7 +32946,7 @@ html body.forge-brand-home #app #mainNav button,html body.forge-brand-home #forg
 
 </style>
 <script id="forge-consolidated-js-20261209">
-/* Forge Coaching consolidated release 2026.12.09.1. Existing session and data engines are retained. */
+/* Forge Coaching consolidated release 2026.12.09.3. Existing session and data engines are retained. */
 function forgeRomeMidnight(date){
  const iso=String(date).slice(0,10); const t=Date.parse(iso+'T00:00:00Z');
  if(!Number.isFinite(t))throw Error('Data non valida');
@@ -32912,17 +33042,32 @@ function forgeRomeMidnight(date){
    check.onchange=async()=>{if(!guard(owner)||!check.isConnected)return;check.disabled=true;const wanted=check.checked;const n=kind==='habits'?'forge_habit_toggle_v1':'forge_supplement_toggle_v1';const idKey=kind==='habits'?'p_habit_id':'p_supplement_id';try{await rpcVariants(n,dateVariants(date).flatMap(a=>[{...a,[idKey]:id,p_completed:wanted},{...a,[idKey]:id,p_done:wanted},{...a,[idKey]:id,p_taken:wanted}]));await refresh();}catch(e){check.checked=completed;alert(e.message||String(e));}finally{check.disabled=false;}};
   }
  }
+ function dailyScoreCard(p,data){
+  const x=Array.isArray(data)?data[0]:data;
+  if(!x||typeof x!=='object'){renderData(p,data);return;}
+  const score=x.score??x.final_score??x.daily_score??x.provisional_score;
+  if(typeof score==='number'||typeof score==='string'&&score.trim()!==''&&Number.isFinite(Number(score))){const card=add(p,'div',null,'forge-daily-card');add(card,'h4','Punteggio di oggi');add(card,'strong',fmt(score)+'/100','forge-daily-score');const bar=add(card,'progress');bar.max=100;bar.value=Math.max(0,Math.min(100,Number(score)));add(card,'p',x.score==null&&x.final_score==null&&x.daily_score==null?'Provvisorio · dati incompleti':'Indicatore personale di aderenza','muted');for(const [k,t] of Object.entries({nutrition:'Alimentazione',hydration:'Idratazione',movement:'Movimento',sleep:'Sonno',training:'Allenamento'})){const v=x.components?.[k];if(v==null||typeof v==='object')continue;const line=add(card,'div',null,'forge-row-data');add(line,'span',t);add(line,'strong',fmt(v)+'%');}}else{add(p,'p','Punteggio non ancora disponibile.','muted');renderData(p,data);}
+ }
+ function dailyEditable(p,date,owner,valid,refresh){
+  const goals=add(p,'details',null,'forge-daily-card');add(goals,'summary','Imposta gli obiettivi');const check=add(p,'details',null,'forge-daily-card');add(check,'summary','Registra il check-in');
+  function lazy(box,table,build){const body=add(box,'div');let loading=false,loaded=false;box.addEventListener('toggle',async()=>{if(!box.open||loading||loaded||!valid())return;loading=true;body.textContent='Caricamento…';try{const row=await read(db.from(table).select('*').eq('owner_id',owner).eq('log_date',date).maybeSingle());if(!valid()||!body.isConnected)return;body.replaceChildren();build(body,row||{});loaded=true;}catch(e){if(body.isConnected)body.textContent=e.message||String(e);}finally{loading=false;}});}
+  function num(p,label,val,min,max){const n=field(p,label,'number',val);n.min=min;n.max=max;n.step=1;return n;}
+  function readNum(n){if(n.value==='')return null;const v=Number(n.value);if(!Number.isInteger(v)||!n.checkValidity())throw Error('Controlla i valori numerici.');return v;}
+  function save(p,table,get){btn(p,'Salva',async()=>{if(!valid()||!p.isConnected)throw Error('Riapri la giornata.');await read(db.from(table).upsert({owner_id:owner,log_date:date,...get()},{onConflict:'owner_id,log_date'}));if(valid()&&p.isConnected){alert('Dati salvati.');await refresh();}});}
+  lazy(goals,'forge_daily_targets_v1',(p,x)=>{const a=num(p,'Obiettivo passi',x.steps_goal,1,200000),b=num(p,'Obiettivo sonno (minuti)',x.sleep_goal_minutes,1,1440),c=num(p,'Obiettivo acqua (ml)',x.water_goal_ml,100,10000);const l=add(p,'label','Allenamento');const t=add(l,'select');for(const [k,v] of [['','Non definito'],['true','Programmato'],['false','Riposo']]){const o=add(t,'option',v);o.value=k;}t.value=x.training_planned==null?'':String(x.training_planned);const missed=field(p,'Allenamento non svolto (solo giorni passati)','checkbox');missed.checked=x.training_missed===true;save(p,'forge_daily_targets_v1',()=>{if(missed.checked&&(date>=day()||t.value!=='true'))throw Error('Allenamento non svolto: seleziona un giorno passato programmato.');return {steps_goal:readNum(a),sleep_goal_minutes:readNum(b),water_goal_ml:readNum(c),training_planned:t.value===''?null:t.value==='true',training_missed:missed.checked};});});
+  lazy(check,'forge_daily_checkin_v1',(p,x)=>{const fs={};for(const [k,t,m] of [['steps','Passi',200000],['sleep_minutes','Sonno (minuti)',1440],['sleep_quality','Qualità sonno (0–10)',10],['energy','Energia (0–10)',10],['stress','Stress (0–10)',10],['mood','Umore (0–10)',10],['recovery','Recupero (0–10)',10],['muscle_soreness','Indolenzimento (0–10)',10]])fs[k]=num(p,t,x[k],0,m);const l=add(p,'label','Note private');const n=add(l,'textarea');n.value=x.notes||'';n.maxLength=2000;save(p,'forge_daily_checkin_v1',()=>{const v={notes:n.value.trim()||null};for(const [k,f] of Object.entries(fs))v[k]=readNum(f);if(Object.values(v).every(y=>y===null))throw Error('Inserisci almeno un dato.');return v;});});
+ }
  const sections=[['daily','Oggi'],['challenges','Sfide personali'],['habits','Abitudini'],['recovery','Recupero'],['achievements','Traguardi'],['records','Personal record'],['supplements','Integratori'],['shopping','Lista della spesa'],['recipes','Ricettario']];
  async function loadModule(key,date){switch(key){case 'daily':return rpcVariants('forge_daily_score_integrated_v2',dateVariants(date));case 'challenges':return read(db.rpc('forge_challenges_dashboard_v1'));case 'habits':return rpcVariants('forge_habits_dashboard_v1',dateVariants(date));case 'recovery':return rpcVariants('forge_recovery_dashboard_v1',recoveryVariants(date));case 'achievements':return read(db.rpc('forge_achievements_dashboard_v1'));case 'records':return read(db.rpc('forge_personal_records_v1'));case 'supplements':return rpcVariants('forge_supplements_dashboard_v1',dateVariants(date));case 'shopping':return read(db.rpc('forge_shopping_dashboard_v1'));case 'recipes':return read(db.rpc('forge_recipes_dashboard_v1'));default:throw Error('Modulo non disponibile.');}}
  function dailyPanel(root,initial='daily'){
   const owner=user?.id;if(!owner||!guard(owner))return;
-  const panel=add(root,'div',null,'forge-new-panel');panel.id='forgeDailyConsolidated';add(panel,'h3','Il tuo percorso, ogni giorno');add(panel,'p','Obiettivi individuali e costanza, senza classifiche pubbliche.','muted');
+  const panel=add(root,'div',null,'forge-new-panel');panel.id='forgeDailyConsolidated';add(panel,'h3','Obiettivi giornalieri');add(panel,'p','Oggi, abitudini, recupero e progressi personali.','muted');
   const date=field(panel,'Data','date',day());date.max=day();const tabs=add(panel,'div',null,'forge-daily-grid');const out=add(panel,'div');let selected=initial,revision=0;
   const valid=()=>guard(owner)&&panel.isConnected&&active==='Forge Daily';
   const buttons=sections.map(([key,title])=>{const b=btn(tabs,title,()=>show(key));b.dataset.module=key;return b;});
   async function show(key){if(!valid())return;selected=key;const rev=++revision;const d=date.value;if(!d||d>day())return;buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.module===key)));out.replaceChildren(node('p','Caricamento…','muted'));
-   try{const data=await loadModule(key,d);if(!valid()||rev!==revision)return;out.replaceChildren();add(out,'h3',sections.find(x=>x[0]===key)?.[1]||'Forge Daily');const refresh=()=>show(key);if(key==='challenges')challenges(out,data,owner,refresh);else if(['habits','supplements'].includes(key))checkList(out,data,key,d,owner,refresh);else {renderData(out,data);if(['shopping','recipes','daily','recovery','records','achievements'].includes(key))add(out,'p','Consultazione dei dati disponibili su Forge.','muted');}btn(out,'Aggiorna',refresh,'secondary');}
-   catch(e){if(valid()&&rev===revision){out.replaceChildren(node('p','Modulo non disponibile: '+(e.message||String(e)),'status error'));btn(out,'Riprova',()=>show(key),'secondary');}}
+   try{const data=await loadModule(key,d);if(!valid()||rev!==revision)return;out.replaceChildren();add(out,'h3',sections.find(x=>x[0]===key)?.[1]||'Forge Daily');const refresh=()=>show(key);if(key==='daily'){dailyScoreCard(out,data);dailyEditable(out,d,owner,()=>valid()&&rev===revision,refresh);}else if(key==='challenges')challenges(out,data,owner,refresh);else if(['habits','supplements'].includes(key))checkList(out,data,key,d,owner,refresh);else {renderData(out,data);if(['shopping','recipes','daily','recovery','records','achievements'].includes(key))add(out,'p','Consultazione dei dati disponibili su Forge.','muted');}btn(out,'Aggiorna',refresh,'secondary');}
+   catch(e){if(valid()&&rev===revision){out.replaceChildren(node('p','Modulo non disponibile: '+(e.message||String(e)),'status error'));if(key==='daily')dailyEditable(out,d,owner,()=>valid()&&rev===revision,()=>show(key));btn(out,'Riprova',()=>show(key),'secondary');}}
   }
   date.onchange=()=>show(selected);show(initial);
  }
@@ -32933,19 +33078,20 @@ function forgeRomeMidnight(date){
   priorSection.apply(this,arguments);if(active!=='Forge Daily')return;
   const root=document.getElementById('sectionContent');root.replaceChildren();dailyPanel(root);document.getElementById('sectionText').textContent='Sfide personali, abitudini, recupero e progressi.';
  };
- // Home button already uses the existing section handler. Attach shortcuts only in authorized views.
- let queued=false;
- function mount(){
-  if(!user||document.hidden||document.getElementById('sectionCard')?.classList.contains('hidden'))return;
-  const menu=document.getElementById('forge18-menu');
-  if(menu&&menu.isConnected&&menu.dataset.workspace!=='clients'&&guard(user.id)&&!menu.querySelector('#forgeDailyTrainingLink')){
-   const b=btn(menu,'Forge Daily · Sfide e personal record',()=>section('Forge Daily'),'secondary');b.id='forgeDailyTrainingLink';
-  }
- }
- const root=document.getElementById('sectionContent');if(root)new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;mount();});}).observe(root,{childList:true,subtree:true});
- mount();
+ // Daily is a dedicated dashboard entry, not a Training card.
+
 })();
 
 </script>
+<style id="forge-training-recovery-20261209">
+.forge-training-workspace-title{font-size:17px;color:var(--gold);margin:6px 0 12px;padding:0 6px}
+#forge18-menu[data-workspace=personal] .forge-client-picker,#forge18-menu[data-workspace=personal] .forge-client-assignment,#forge18-menu[data-workspace=personal] .forge-scope-picker,#forge18-menu[data-workspace=personal] .forge-scope-label,#forge18-menu[data-workspace=clients] .forge-scope-picker,#forge18-menu[data-workspace=clients] .forge-scope-label{display:none!important}
+#forge18-menu[data-workspace=clients] #f18-train,#forge18-menu[data-workspace=clients] #f18-performance,#forge18-menu[data-workspace=clients] #f73personal,#forge18-menu[data-workspace=clients] #f18-video{display:none!important}
+#forgeDailyConsolidated .forge-daily-grid button[data-module="daily"]{grid-column:1/-1;font-size:15px;min-height:48px}
+#forgeDailyConsolidated .forge-daily-grid{margin:10px 0 16px}#forgeDailyConsolidated .forge-daily-score{display:block;color:var(--gold);font-size:30px;text-align:center;margin:8px 0}#forgeDailyConsolidated .forge-daily-card>summary{cursor:pointer;color:var(--gold);font-weight:700;min-height:44px;line-height:44px}#forgeDailyConsolidated .forge-daily-card input:not([type=checkbox]){width:100%;box-sizing:border-box}
+</style>
+<style id="forge-adaptive-20261208">
+#ftPanel .forge-adaptive-modes button,#ftPanel .forge-adaptive-item button{min-height:44px}#ftPanel .forge-rest-card{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5;padding:8px 10px;background:#191a1f}#ftPanel .forge-rest-card span{flex:1;text-align:center;color:#e9c675;font-variant-numeric:tabular-nums;font-weight:700}#ftPanel .forge-rest-card button{width:auto;min-width:64px;margin:0;padding:6px;min-height:44px}#ftPanel .forge-exercise-media{border-top:1px solid #59492f;padding:8px 0;margin:6px 0;color:#e9c675}#ftPanel .forge-exercise-media a{display:block;color:#e9c675;padding:8px 0;overflow-wrap:anywhere}#ftPanel .forge-exercise-media video,#ftPanel .forge-exercise-media img{width:100%;max-height:300px;object-fit:contain;background:#101115}#ftPanel .forge-adaptive-item label{display:block;margin:4px 0}#ftPanel .forge-adaptive-item input{margin:3px 0}
+</style>
 </body>
 </html>
