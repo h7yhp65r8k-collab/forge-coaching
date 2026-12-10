@@ -33443,5 +33443,76 @@ function queue(){if(!queued){queued=true;requestAnimationFrame(update);}}new Mut
 
 <style>#mainNav.forge-admin-home h3[data-forge-area=coaching]{order:9!important}#mainNav.forge-admin-home button[data-forge-area=coaching]{order:10!important}#mainNav.forge-admin-home h3[data-forge-area=personal]{order:19!important}#mainNav.forge-admin-home button[data-forge-area=personal]{order:20!important}</style>
 <style>html body.forge-ux-coach #sectionCard.f39-clients:has(.forge-directory-list) #sectionContent > .stats{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important}html body.forge-ux-coach #sectionCard.f39-clients:has(.forge-directory-list) #sectionContent > .stats .stat{min-height:44px!important;padding:4px 2px!important;text-align:center;overflow-wrap:anywhere}html body.forge-ux-coach #sectionCard.f39-clients:has(.forge-directory-list) #sectionContent > .stats .stat span{font-size:10px!important;white-space:normal!important}</style>
+
+<style id="forge-dashboard-visual-only-20261210">
+/* Coach dashboard only. No changes to data, actions, role checks or scripts. */
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home {
+  grid-template-columns:repeat(6,minmax(0,1fr))!important;
+  gap:5px!important;
+}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button {
+  grid-column:span 2!important;
+  min-height:46px!important;
+  height:auto!important;
+  padding:5px 3px!important;
+  gap:3px!important;
+  border-radius:10px!important;
+  font-size:11px!important;
+  line-height:1.18!important;
+  background:#1b1d22!important;
+  box-shadow:none!important;
+}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button[data-forge-area="coaching"],
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > #forgeV30Chat,
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > #forgeV30Clients {
+  grid-column:span 3!important;
+  flex-direction:row!important;
+  justify-content:center!important;
+  gap:6px!important;
+  padding:6px 5px!important;
+  font-size:12px!important;
+}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button svg,
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home #forgeHomeWellness button svg {
+  width:18px!important;height:18px!important;min-width:18px!important;
+}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button[data-section="Allenamento"] {
+  grid-column:span 2!important;
+  border-color:#c4a260!important;
+}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > .forge-home-area {
+  grid-column:1/-1!important;
+  padding:5px 2px 2px!important;
+  margin:2px 0 0!important;
+  font-size:13px!important;
+}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > #forgeHomeWellness {
+  grid-column:1/-1!important;
+  gap:5px!important;
+  margin:0 0 3px!important;
+}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home > #forgeHomeWellness > button {
+  min-height:46px!important;
+  padding:5px 3px!important;
+  border-radius:10px!important;
+  gap:3px!important;
+  font-size:11px!important;
+  line-height:1.18!important;
+}
+/* Hide only the redundant Daily entry, and only while both existing shortcuts
+   are present and not flagged hidden, locked or disabled. Keep its DOM and handler. */
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home:has(> #forgeHomeWellness:not([hidden]):not(.hidden) > button:first-child:not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]):not(:disabled)):has(> #forgeHomeWellness > button:nth-child(2):not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]):not(:disabled)) > #forgeDailyNav.forge-home-daily-original {
+  display:none!important;
+}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home button:focus-visible {
+  outline:2px solid #e9c675!important;outline-offset:1px!important;
+}
+@media(max-width:350px){
+  html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button,
+  html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button[data-section="Allenamento"] {
+    grid-column:span 3!important;
+  }
+}
+</style>
 </body>
 </html>
