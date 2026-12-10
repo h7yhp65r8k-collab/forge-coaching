@@ -33205,5 +33205,184 @@ const prevSection=section;section=function(name){if(name!==NAME)return prevSecti
 #ftPanel .forge-rest-controls button,#ftPanel .forge-rest-controls input{min-width:0!important;width:100%!important;padding:6px 2px!important;margin:0!important;min-height:44px;font-size:13px!important;text-align:center;box-sizing:border-box}
 #ftPanel .forge-live-add button{min-height:44px}
 </style>
+
+<!-- FORGE MUSCLE PICKER V1 - INIZIO -->
+<style>
+.forge-muscle-picker-v1{margin:8px 0 12px;padding:8px;border:1px solid #67604e;border-radius:10px}
+.forge-muscle-picker-v1 summary{cursor:pointer;color:var(--gold,#c5a16d);font-weight:600}
+.forge-muscle-picker-v1 select,.forge-muscle-picker-v1 button{width:100%;min-height:44px;margin:6px 0;box-sizing:border-box;font-size:16px}
+.forge-muscle-picker-v1 small{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+</style>
+<script>
+(function(){
+'use strict';
+if(window.ForgeMusclePickerV1)return;
+const api=window.forgeSupabase||window.supabaseClient;
+if(!api||typeof api.rpc!=='function')return;
+window.ForgeMusclePickerV1=true;
+const catalog=['Abduttori','Addominali','Adduttori','Avambracci','Bicipiti','Deltoidi anteriori','Deltoidi laterali','Deltoidi posteriori','Dorsali','Femorali','Full body','Glutei','Gran dorsale','Lombari','Obliqui','Petto','Pettorale alto','Pettorale basso','Pettorale medio','Polpacci','Quadricipiti','Romboidi','Spalle','Trapezio','Tricipiti'];
+const owner=()=>typeof user!=='undefined'?user?.id:null;
+const direct=(n,s)=>n.querySelector(':scope > '+s);
+const uuid=s=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+const panels=new WeakMap();
+const overlays=new WeakMap();
+const rowSelector='.forge-editor-body .f17-row,#ftContent .ftCard';
+const norm=s=>String(s||'').trim();
+const message=e=>e?.message||String(e);
+function editorContext(){
+ const root=document.getElementById('forge17');
+ const target=root?.querySelector('.forge-client-picker');
+ const scope=root?.querySelector('.forge-scope-picker');
+ if(!root||!target||!scope)return null;
+ if(target.value)return uuid(target.value)?{id:target.value,label:target.selectedOptions[0]?.textContent||'Cliente'}:null;
+ return scope.value==='personal'?{id:owner(),label:'Personale'}:null;
+}
+function personal(){return {id:owner(),label:'Personale'};}
+let catalogLoaded=false,catalogPending=null;
+async function loadCatalog(){
+ if(catalogLoaded)return catalog;
+ if(!catalogPending)catalogPending=(async()=>{
+  const r=await api.from('forge_muscle_catalog_v1').select('muscle_group').order('muscle_group');
+  if(r.error)throw r.error;
+  const values=[...new Set((r.data||[]).map(x=>norm(x.muscle_group)).filter(Boolean))];
+  if(!values.length)throw Error('Catalogo non disponibile');
+  catalog.splice(0,catalog.length,...values);catalogLoaded=true;return catalog;
+ })().finally(()=>{catalogPending=null;});
+ return catalogPending;
+}
+async function readMapping(id,name){
+ const k=await api.rpc('forge_muscle_name_key_v2',{p_name:name});
+ let q=api.from('forge_muscle_manual_map_v1').select('muscle_group').eq('client_id',id);
+ q=!k.error&&typeof k.data==='string'&&k.data?q.eq('exercise_key',k.data):q.eq('exercise_name',name);
+ const r=await q.maybeSingle();if(r.error)throw r.error;
+ return r.data?.muscle_group||'';
+}
+function attach(row,getName,getContext,anchor,legacy=null,nameInput=null){
+ if(panels.has(row)||!owner()||!anchor)return;
+ const mountedOwner=owner();
+ const box=document.createElement(legacy?'div':'details');box.className='forge-muscle-picker-v1';
+ const heading=document.createElement(legacy?'strong':'summary');heading.textContent='Distretto muscolare';box.append(heading);
+ const select=document.createElement('select');select.setAttribute('aria-label','Distretto muscolare');box.append(select);
+ const save=document.createElement('button');save.type='button';save.textContent='Memorizza associazione';box.append(save);
+ const status=document.createElement('small');status.setAttribute('role','status');box.append(status);
+ let selected=norm(legacy?.value),lastKey='',revision=0,busy=false,dirty=false;
+ const ctx=()=>owner()===mountedOwner?getContext():null;
+ const valid=()=>row.isConnected&&owner()===mountedOwner;
+ function snapshot(){const c=ctx(),name=norm(getName());return {c,name,key:JSON.stringify([c?.id||'',name])};}
+ function fill(value){
+  select.replaceChildren(new Option('Seleziona distretto…',''),...catalog.map(x=>new Option(x,x)));
+  if(value&&!catalog.includes(value))select.add(new Option(value+' (valore precedente)',value));
+  select.value=value||'';
+ }
+ function controls(){const {c,name}=snapshot();select.disabled=busy||!valid();save.disabled=busy||!valid()||!uuid(c?.id)||!name||!catalog.includes(select.value);}
+ function reset(){
+  revision++;lastKey='';dirty=false;selected=norm(legacy?.value);fill(selected);
+  status.textContent=ctx()?.id?'La scelta manuale prevale sul nome automatico.':'Modello senza cliente: il distretto resta nella bozza; scegli il destinatario per memorizzare l’associazione.';controls();
+ }
+ fill(selected);anchor.after(box);panels.set(row,{reset});
+ if(legacy){const label=legacy.previousElementSibling;if(label?.tagName==='LABEL'&&label.textContent.trim()==='Gruppo muscolare')label.hidden=true;legacy.hidden=true;legacy.style.display='none';}
+ reset();
+ async function lookup(){
+  if(!valid()||busy)return;
+  const s=snapshot();if(!uuid(s.c?.id)||!s.name){controls();return;}
+  if(lastKey===s.key)return;
+  const token=++revision;lastKey=s.key;
+  try{
+   await loadCatalog();
+   if(!valid()||revision!==token||snapshot().key!==s.key)return;
+   fill(select.value);
+   const mapped=await readMapping(s.c.id,s.name);
+   if(!valid()||revision!==token||snapshot().key!==s.key)return;
+   if(!dirty&&mapped&&(!legacy||!norm(legacy.value))){selected=mapped;fill(mapped);}
+   status.textContent=mapped?'Associazione già salvata: '+mapped+' · '+s.c.label:'Nessuna associazione manuale per '+s.c.label+'.';
+  }catch(e){if(valid()&&revision===token){lastKey='';status.textContent='Lettura non riuscita: '+message(e);}}
+  finally{controls();}
+ }
+ select.addEventListener('focus',lookup);
+ if(!legacy)box.addEventListener('toggle',()=>{if(box.open)lookup();});
+ select.addEventListener('change',()=>{
+  dirty=true;selected=select.value;
+  if(legacy){legacy.value=selected;legacy.dispatchEvent(new Event('input',{bubbles:true}));}
+  controls();
+ });
+ if(nameInput){nameInput.addEventListener('input',reset);nameInput.addEventListener('change',reset);}
+ save.addEventListener('click',async()=>{
+  const s=snapshot(),group=select.value;
+  if(!valid()||busy||!uuid(s.c?.id)||!s.name||!catalog.includes(group))return;
+  if(!confirm('Memorizzare «'+s.name+'» → '+group+' per '+s.c.label+'? La classificazione degli allenamenti precedenti con lo stesso esercizio può cambiare; serie e kg restano invariati.'))return;
+  busy=true;revision++;controls();status.textContent='Salvataggio…';
+  try{
+   const auth=await api.auth.getUser();if(auth.error)throw auth.error;
+   if(!valid()||auth.data?.user?.id!==mountedOwner||snapshot().key!==s.key)throw Error('Account o destinatario cambiato.');
+   const r=await api.rpc('forge_muscle_manual_save_v1',{p_exercise_name:s.name,p_muscle_group:group,p_client_id:s.c.id});
+   if(r.error)throw r.error;if(r.data!==group)throw Error('Salvataggio non confermato');
+   if(valid()&&snapshot().key===s.key){if(legacy){legacy.value=group;legacy.dispatchEvent(new Event('input',{bubbles:true}));}lastKey=s.key;dirty=false;status.textContent='Salvato: '+group+' · '+s.c.label+'. Aggiorna Performance per vedere la nuova classificazione.';}
+  }catch(e){if(valid())status.textContent='Non salvato: '+message(e);}
+  finally{busy=false;controls();}
+ });
+ row.addEventListener('click',e=>{if(e.target.closest('button')&&!box.contains(e.target)){const before=snapshot().key;queueMicrotask(()=>{if(valid()&&snapshot().key!==before)reset();});}},true);
+}
+function mountRow(row){
+ if(panels.has(row))return;
+ if(row.matches('.forge-editor-body .f17-row')){
+  const labels=[...row.querySelectorAll(':scope > label')];
+  const name=labels.find(x=>x.textContent.trim()==='Esercizio libero o da catalogo')?.nextElementSibling;
+  const group=labels.find(x=>x.textContent.trim()==='Gruppo muscolare')?.nextElementSibling;
+  if(name?.tagName==='INPUT'&&group?.tagName==='INPUT')attach(row,()=>name.value,editorContext,group,group,name);
+ }else if(row.matches('#ftContent .ftCard')){
+  if(row.classList.contains('forge-live-add')||row.classList.contains('forge-adaptive-item')){
+   const name=direct(row,'input[aria-label="Nome esercizio"]')||direct(row,'label')?.querySelector('input');
+   if(name)attach(row,()=>name.value,personal,name.closest('label')||name,null,name);
+  }else if(direct(row,'.ftSet')){
+   const h=direct(row,'h3');if(h)attach(row,()=>h.textContent,personal,h);
+  }
+ }
+}
+function mountOverlay(root){
+ const context=overlays.get(root);if(!context||context.owner!==owner()||!uuid(context.id))return;
+ for(const row of root.querySelectorAll('details > .item')){
+  const label=[...row.querySelectorAll(':scope > label')].find(x=>x.firstChild?.textContent?.trim()==='Nome esercizio');
+  const name=label?.querySelector('input');if(name)attach(row,()=>name.value,()=>context,label,null,name);
+ }
+}
+if(typeof forgeEditExisting==='function'){
+ const original=forgeEditExisting;
+ forgeEditExisting=async function(c,id,uid,refresh){
+  const old=new Set(document.body.children);
+  const result=await original.apply(this,arguments);
+  const root=[...document.body.children].find(n=>!old.has(n)&&[...n.children].some(b=>b.tagName==='BUTTON'&&/^Salva modifiche (al modello|alla scheda)$/.test(b.textContent.trim())));
+  if(root&&uid===owner()){
+   try{
+    const r=await c.from('forge_v4_programs').select('*').eq('id',id).single();
+    const p=r.data;if(!r.error&&p&&!p.is_template&&root.isConnected&&uid===owner()){
+     const client=p.client_id||(p.archive_scope==='personal'&&p.owner_id===uid?uid:null);
+     if(uuid(client)){overlays.set(root,{id:client,label:client===uid?'Personale':'Cliente della scheda',owner:uid});mountOverlay(root);}
+    }
+   }catch(e){console.warn('Forge muscle: contesto scheda non disponibile',e);}
+  }
+  return result;
+ };
+}
+const pending=new Set();let queued=false;
+function addCandidate(n){
+ if(!n||n.nodeType!==1||n.closest('.forge-muscle-picker-v1'))return;
+ const row=n.closest(rowSelector);if(row)pending.add(row);
+ n.querySelectorAll(rowSelector).forEach(x=>pending.add(x));
+ let root=n;while(root&&root.parentElement!==document.body)root=root.parentElement;
+ if(root&&overlays.has(root))pending.add(root);
+}
+function flush(){queued=false;for(const n of pending){if(n.isConnected){try{if(overlays.has(n))mountOverlay(n);else mountRow(n);}catch(e){console.warn('Forge muscle picker',e);}}}pending.clear();}
+const observer=new MutationObserver(records=>{
+ for(const r of records){if(!r.addedNodes.length)continue;if(r.target.nodeType===1&&r.target.closest('.forge-muscle-picker-v1'))continue;
+  for(const n of r.addedNodes)addCandidate(n);
+ }
+ if(pending.size&&!queued){queued=true;queueMicrotask(flush);}
+});
+observer.observe(document.body,{childList:true,subtree:true});
+document.addEventListener('change',e=>{if(e.target.matches?.('.forge-client-picker,.forge-scope-picker'))document.querySelectorAll('.forge-editor-body .f17-row').forEach(n=>panels.get(n)?.reset());});
+document.querySelectorAll(rowSelector).forEach(n=>pending.add(n));flush();
+})();
+</script>
+<!-- FORGE MUSCLE PICKER V1 - FINE -->
 </body>
 </html>
