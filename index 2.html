@@ -10717,25 +10717,52 @@ timer=setInterval(()=>{if(running){elapsed=forgeClockBase+Math.max(0,Math.floor(
 const forgeRestTimers=new Map();
 function forgeRestClear(id,owner){const key=owner+":"+id;const state=forgeRestTimers.get(key);if(state)clearInterval(state.tick);forgeRestTimers.delete(key);try{sessionStorage.removeItem("forge_rest_"+key);}catch(e){}}
 function forgeRestMount(parent,id,owner){
- const key=owner+":"+id;let old=forgeRestTimers.get(key);if(old)clearInterval(old.tick);
- const root=document.createElement("div");root.className="ftCard forge-rest-card";
+ const key=owner+":"+id;const old=forgeRestTimers.get(key);if(old)clearInterval(old.tick);
+ const root=document.createElement("div");root.className="ftCard forge-rest-card forge-rest-live";
+ const head=document.createElement("div");head.className="forge-rest-head";
  const caption=document.createElement("strong");caption.textContent="Recupero";
- const clock=document.createElement("span");clock.setAttribute("role","timer");clock.textContent="—";
- const stop=document.createElement("button");stop.type="button";stop.textContent="Ferma";stop.className="secondary";
- root.append(caption,clock,stop);parent.append(root);
- let deadline=old?.deadline||0;try{deadline=deadline||Number(sessionStorage.getItem("forge_rest_"+key))||0;}catch(e){}
- const state={deadline,tick:null};forgeRestTimers.set(key,state);
- function save(){try{if(state.deadline)sessionStorage.setItem("forge_rest_"+key,String(state.deadline));else sessionStorage.removeItem("forge_rest_"+key);}catch(e){}}
- function draw(){if(!root.isConnected||typeof user!=="undefined"&&user?.id!==owner){clearInterval(state.tick);return;}const left=Math.max(0,Math.ceil((state.deadline-Date.now())/1000));if(!state.deadline){clock.textContent="—";stop.disabled=true;return;}clock.textContent=left?String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0"):"Recupero terminato";stop.disabled=!left;if(!left){state.deadline=0;save();clearInterval(state.tick);try{navigator.vibrate?.(150);}catch(e){}}}
+ const clock=document.createElement("span");clock.setAttribute("role","timer");clock.textContent="01:30";
+ head.append(caption,clock);root.append(head);
+ const controls=document.createElement("div");controls.className="forge-rest-controls";
+ const duration=document.createElement("input");duration.type="number";duration.min="1";duration.max="3600";duration.step="1";duration.value="90";duration.setAttribute("aria-label","Secondi di recupero");duration.title="Secondi di recupero";
+ const startBtn=document.createElement("button");startBtn.type="button";startBtn.textContent="Avvia";
+ const pause=document.createElement("button");pause.type="button";pause.textContent="Pausa";
+ const stop=document.createElement("button");stop.type="button";stop.textContent="Reset";
+ controls.append(duration,startBtn,pause,stop);root.append(controls);parent.append(root);
+ let saved=old?.deadline||-(old?.paused||0);try{saved=saved||Number(sessionStorage.getItem("forge_rest_"+key))||0;}catch(e){}
+ const state={deadline:saved>0?saved:0,paused:saved<0?-saved:0,tick:null,finished:false};forgeRestTimers.set(key,state);
+ function save(){try{const v=state.deadline||-state.paused;if(v)sessionStorage.setItem("forge_rest_"+key,String(v));else sessionStorage.removeItem("forge_rest_"+key);}catch(e){}}
+ function format(n){return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}
+ function draw(){if(!root.isConnected||typeof user!=="undefined"&&user?.id!==owner){clearInterval(state.tick);return;}
+  if(state.deadline&&state.deadline<=Date.now()){state.deadline=0;state.finished=true;save();clearInterval(state.tick);try{navigator.vibrate?.(150);}catch(e){}}
+  const left=state.deadline?Math.max(0,Math.ceil((state.deadline-Date.now())/1000)):state.paused;
+  clock.textContent=state.finished?"Terminato":format(left||Math.max(0,Math.floor(Number(duration.value)||0)));
+  pause.textContent=state.paused?"Riprendi":"Pausa";pause.disabled=!state.deadline&&!state.paused;
+ }
  function run(){clearInterval(state.tick);draw();if(state.deadline)state.tick=setInterval(draw,250);}
- stop.onclick=()=>{state.deadline=0;save();run();};run();
- return {start(seconds){if(!Number.isFinite(seconds)||seconds<=0)return;state.deadline=Date.now()+Math.min(seconds,3600)*1000;save();run();}};
+ function start(seconds){if(!Number.isFinite(seconds)||seconds<=0||seconds>3600)return;duration.value=String(Math.ceil(seconds));state.finished=false;state.paused=0;state.deadline=Date.now()+Math.ceil(seconds)*1000;save();run();}
+ startBtn.onclick=()=>{const n=Number(duration.value);if(!Number.isInteger(n)||n<1||n>3600){message("Recupero: inserisci da 1 a 3600 secondi.");return;}start(n);};
+ pause.onclick=()=>{if(state.paused){start(state.paused);}else if(state.deadline){state.paused=Math.max(1,Math.ceil((state.deadline-Date.now())/1000));state.deadline=0;save();run();}};
+ stop.onclick=()=>{state.deadline=0;state.paused=0;state.finished=false;save();run();};duration.oninput=()=>{if(!state.deadline&&!state.paused){state.finished=false;draw();}};run();
+ return {start};
 }
 
 let adaptiveStarting=false;
+async function forgeStartAdaptiveLive(type,title,day,items,owner){
+ if(adaptiveStarting||uid!==owner||!user||user.id!==owner)throw Error("Sessione account cambiata.");
+ adaptiveStarting=true;
+ try{
+ const current=await rpc("forge_v511_current");if((Array.isArray(current)?current[0]:current)?.session_id)throw Error("Hai già un allenamento in corso.");
+ const result=await rpc("forge_adaptive_start_v1",{p_training_type:type,p_title:title,p_original_day_id:day?.id||null,p_items:items});
+ const id=result?.session_id,dayId=result?.workout_day_id;if(!id||!dayId)throw Error("Sessione non identificata: riapri Allenati e verifica la sessione in corso. Non ripetere l'avvio.");
+ if(uid!==owner||user?.id!==owner)return;
+ sessionId=id;startClock(0,true);await openDay(dayId,result.program_id,true,type);
+ }finally{adaptiveStarting=false;}
+}
 async function adaptiveBuilder(type,day=null,program=null){
 const owner=uid;
 if(!owner||adaptiveStarting)return;
+if(type==="free"||type==="extra")return forgeStartAdaptiveLive(type,type==="free"?"Allenamento libero":"Allenamento extra",null,[],owner);
 const active=await rpc("forge_v511_current");if((Array.isArray(active)?active[0]:active)?.session_id){await home();throw Error("Hai già un allenamento in corso. Riprendilo prima di iniziarne un altro.");}
 if(uid!==owner)return;
 let initial=[];
@@ -10776,14 +10803,7 @@ async function startAdaptive(items){
  if(adaptiveStarting||uid!==owner||!user||user.id!==owner)throw Error("Sessione account cambiata.");
  const t=title.value.trim();if(!t||t.length>160||items!==null&&(!items.length||items.length>100))throw Error("Inserisci titolo e da 1 a 100 esercizi.");
  if(!confirm("Iniziare "+labels[type].toLowerCase()+"?"))return;
- adaptiveStarting=true;
- try{
- const current=await rpc("forge_v511_current");if((Array.isArray(current)?current[0]:current)?.session_id)throw Error("Hai già un allenamento in corso.");
- const result=await rpc("forge_adaptive_start_v1",{p_training_type:type,p_title:t,p_original_day_id:day?.id||null,p_items:items});
- const id=result?.session_id,dayId=result?.workout_day_id;if(!id||!dayId)throw Error("Sessione non identificata: riapri Allenati e verifica la sessione in corso. Non ripetere l'avvio.");
- if(uid!==owner||user?.id!==owner)return;
- sessionId=id;startClock(0,true);await openDay(dayId,result.program_id,true);
- }finally{adaptiveStarting=false;}
+ return forgeStartAdaptiveLive(type,t,day,items,owner);
 }
 }
 async function home(){
@@ -11012,15 +11032,17 @@ const ok=await rpc("forge_v511_cancel",{p_session_id:sessionId});
 if(ok!==true)throw Error("Annullamento non confermato.");
 forgeRestClear(sessionId,uid);running=false;clearInterval(timer);sessionId=null;elapsed=0;clock();await home();message("Allenamento annullato.");
 }
-async function openDay(dayId,programId,recover){
+async function openDay(dayId,programId,recover,knownType=null){
 
 const r=await db.from("forge_v4_workout_items")
 .select("*").eq("workout_day_id",dayId).is("archived_at",null)
 .order("exercise_order");
 
 if(r.error) throw r.error;
-if(!r.data?.length)
-throw Error("La giornata non contiene esercizi.");
+let trainingType=knownType;
+if(recover&&!trainingType){const meta=await db.from("forge_adaptive_training_v1").select("training_type").eq("session_id",sessionId).maybeSingle();if(meta.error){if(!r.data?.length)throw meta.error;}else trainingType=meta.data?.training_type||null;}
+const liveEditable=trainingType==="free"||trainingType==="extra";
+if(!r.data?.length&&!liveEditable)throw Error("La giornata non contiene esercizi.");
 
 if(!recover){
 const current=await rpc("forge_v511_current");
@@ -11041,7 +11063,7 @@ if(logs.error) throw logs.error;
 
 content.innerHTML="<h3>Allenamento in corso</h3>";
 const rest=forgeRestMount(content,sessionId,uid);
-try{const meta=await db.from("forge_adaptive_training_v1").select("training_type").eq("session_id",sessionId).maybeSingle();const labels={alternative:"Alternativo",free:"Libero",extra:"Extra"};if(!meta.error&&labels[meta.data?.training_type]){const badge=document.createElement("p");badge.className="small";badge.textContent="Allenamento "+labels[meta.data.training_type]+" · storico unico";content.prepend(badge);}}catch(e){console.warn("Forge adaptive label",e);}
+const trainingLabels={alternative:"Alternativo",free:"Libero",extra:"Extra"};if(trainingLabels[trainingType]){const badge=document.createElement("p");badge.className="small";badge.textContent="Allenamento "+trainingLabels[trainingType]+" · storico unico";content.prepend(badge);}
 
 
 button("Pausa",async()=>{
@@ -11061,17 +11083,36 @@ message("Allenamento ripreso.");
 });
 
 button("Annulla allenamento",cancelLiveSession);
-
-for(const item of r.data){
+const liveList=document.createElement("div");content.append(liveList);
+const activeItems=[...(r.data||[])];const activeSession=sessionId,activeOwner=uid;
+let adding=false;
+if(liveEditable){
+ const addCard=document.createElement("div");addCard.className="ftCard forge-live-add";content.append(addCard);
+ const h=document.createElement("h3");h.textContent="Aggiungi esercizio";addCard.append(h);
+ const name=document.createElement("input");name.placeholder="Nome esercizio";name.maxLength=160;name.setAttribute("aria-label","Nome esercizio");addCard.append(name);
+ const results=document.createElement("div");addCard.append(results);
+ button("Cerca nel catalogo",async()=>{const q=name.value.trim();if(q.length<2)throw Error("Inserisci almeno due caratteri.");const data=await rpc("forge_training_v8_search_exercises",{p_search:q,p_limit:12});if(!addCard.isConnected)return;results.replaceChildren();for(const x of data||[]){const label=x.exercise_name||x.name||x.title;if(label)button(label,()=>{name.value=label;results.replaceChildren();},results);}if(!results.children.length)results.textContent="Nessuna corrispondenza: usa il nome inserito.";},addCard);
+ button("+ Aggiungi e registra le serie",async()=>{
+  const n=name.value.trim();if(!n)throw Error("Inserisci il nome dell'esercizio.");
+  if(adding||sessionId!==activeSession||uid!==activeOwner||user?.id!==activeOwner||!addCard.isConnected)throw Error("Sessione non più attiva.");
+  adding=true;try{
+   const order=Math.max(0,...activeItems.map(x=>Number(x.exercise_order)||0))+1;
+   const id=await rpc("forge_v4_add_workout_item",{p_workout_day_id:dayId,p_exercise_name:n,p_exercise_order:order,p_sets:1,p_repetitions:"10",p_rest_seconds:90});
+   if(typeof id!=="string"||!id)throw Error("Esercizio non identificato: riapri l'allenamento prima di riprovare.");
+   if(sessionId!==activeSession||uid!==activeOwner||!addCard.isConnected)return;
+   const item={id,exercise_name:n,exercise_order:order,sets:1,repetitions:"10",rest_seconds:90};activeItems.push(item);const card=renderLiveItem(item);name.value="";results.replaceChildren();message("Esercizio aggiunto.");card.scrollIntoView({block:"nearest",behavior:"smooth"});
+  }finally{adding=false;}
+ },addCard);
+}
+function renderLiveItem(item){
 const card=document.createElement("div");
 card.className="ftCard";
 card.innerHTML=`
 <h3>${esc(item.exercise_name)}</h3>
-<p>${esc(item.sets)} serie ×
-${esc(item.repetitions)} ripetizioni</p>
+<p>${liveEditable?"Registra le serie eseguite":`${esc(item.sets)} serie × ${esc(item.repetitions)} ripetizioni`}</p>
 <small>Ripetizioni / Kg / RIR</small>
 `;
-content.appendChild(card);
+liveList.appendChild(card);
 if(window.forgeAttachExerciseMedia)window.forgeAttachExerciseMedia(card,item);
 
 let nextSet=0;
@@ -11111,6 +11152,7 @@ b.disabled=true;
 
 try{
 await safe(async()=>{
+if(sessionId!==activeSession||uid!==activeOwner||user?.id!==activeOwner||!card.isConnected)throw Error("Sessione non più attiva.");
 if(savedId){
 await rpc("forge_training_v6_uncheck_set",{
 p_set_id:savedId
@@ -11149,7 +11191,9 @@ const remove=document.createElement("button");remove.type="button";remove.textCo
 const planned=Math.max(forgeSetCount(item),...itemLogs.map(x=>Number(x.set_number)||0));
 for(let i=1;i<=planned;i++)addLiveSet(i);
 const plus=document.createElement("button");plus.type="button";plus.textContent="+ Aggiungi serie";plus.onclick=()=>{if(nextSet>=100)return;addLiveSet(nextSet+1);card.append(plus);};card.append(plus);
+return card;
 }
+for(const item of activeItems)renderLiveItem(item);
 
 content.insertAdjacentHTML("beforeend",`
 <div class="ftCard">
@@ -11168,6 +11212,7 @@ placeholder="Note sull'allenamento"></textarea>
 `);
 
 button("CONCLUDI ALLENAMENTO",async()=>{
+if(adding)throw Error("Attendi il salvataggio dell'esercizio.");
 const effort=$("ftEffort").value;
 if(!effort) throw Error("Seleziona il feedback.");
 
@@ -32378,7 +32423,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.09.4';
+ const version='2026.12.10.1';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -32956,7 +33001,7 @@ html body.forge-brand-home #app #mainNav button,html body.forge-brand-home #forg
 
 </style>
 <script id="forge-consolidated-js-20261209">
-/* Forge Coaching consolidated release 2026.12.09.4. Existing session and data engines are retained. */
+/* Forge Coaching consolidated release 2026.12.10.1. Existing session and data engines are retained. */
 function forgeRomeMidnight(date){
  const iso=String(date).slice(0,10); const t=Date.parse(iso+'T00:00:00Z');
  if(!Number.isFinite(t))throw Error('Data non valida');
@@ -33090,6 +33135,15 @@ const prevSection=section;section=function(name){if(name!==NAME)return prevSecti
 </style>
 <style id="forge-adaptive-20261208">
 #ftPanel .forge-adaptive-modes button,#ftPanel .forge-adaptive-item button{min-height:44px}#ftPanel .forge-rest-card{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5;padding:8px 10px;background:#191a1f}#ftPanel .forge-rest-card span{flex:1;text-align:center;color:#e9c675;font-variant-numeric:tabular-nums;font-weight:700}#ftPanel .forge-rest-card button{width:auto;min-width:64px;margin:0;padding:6px;min-height:44px}#ftPanel .forge-exercise-media{border-top:1px solid #59492f;padding:8px 0;margin:6px 0;color:#e9c675}#ftPanel .forge-exercise-media a{display:block;color:#e9c675;padding:8px 0;overflow-wrap:anywhere}#ftPanel .forge-exercise-media video,#ftPanel .forge-exercise-media img{width:100%;max-height:300px;object-fit:contain;background:#101115}#ftPanel .forge-adaptive-item label{display:block;margin:4px 0}#ftPanel .forge-adaptive-item input{margin:3px 0}
+</style>
+<style id="forge-live-20261210">
+#ftPanel #ftClock{position:sticky;top:0;z-index:7;background:#08090b;font-size:26px;padding:4px 0;line-height:34px}
+#ftPanel .forge-rest-live{display:block;position:sticky;top:42px;z-index:6;padding:8px;margin:6px 0 12px}
+#ftPanel .forge-rest-head{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:5px}
+#ftPanel .forge-rest-head span{text-align:right;font-size:20px}
+#ftPanel .forge-rest-controls{display:grid;grid-template-columns:minmax(58px,1fr) repeat(3,minmax(0,1fr));gap:4px;align-items:center}
+#ftPanel .forge-rest-controls button,#ftPanel .forge-rest-controls input{min-width:0!important;width:100%!important;padding:6px 2px!important;margin:0!important;min-height:44px;font-size:13px!important;text-align:center;box-sizing:border-box}
+#ftPanel .forge-live-add button{min-height:44px}
 </style>
 </body>
 </html>
