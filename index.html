@@ -596,6 +596,7 @@ placeholder="Conferma password">
 
 <div class="card">
 <h2 id="forgeHomeTitle">Le tue sezioni</h2>
+<h2 id="forgeMoreTitle">Altro</h2>
 
 <nav id="mainNav">
 <h3 class="forge-home-area" data-forge-area="personal">Area personale <small>Il tuo allenamento e i tuoi progressi</small></h3>
@@ -32428,7 +32429,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.10.4';
+ const version='2026.12.10.5';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -32683,10 +32684,7 @@ body.forge-ux-coach #sectionContent #forgeV52 .f56-actions {gap:4px!important;ma
   if(k==='home'||k==='more'){
    if(sectionOpen())byId('closeSectionBtn')?.click();
    homeMode=k;sync();
-   setTimeout(()=>{
-    const area=k==='more'?main.querySelector('h3[data-forge-area="business"]'):dashboard;
-    if(area)area.scrollIntoView({block:'start',behavior:'smooth'});
-   },150);
+   requestAnimationFrame(()=>dashboard?.scrollIntoView({block:'start',behavior:'auto'}));
   }else{dest.click();sync();}
  }
  for(const [key,label,path] of items){
@@ -32719,7 +32717,8 @@ body.forge-ux-coach #sectionContent #forgeV52 .f56-actions {gap:4px!important;ma
   const coach=isCoach();document.body.classList.toggle('forge-ux-coach',coach);
   document.body.classList.toggle('forge-ux-section-open',coach&&sectionOpen());
   bar.hidden=!coach||!!document.querySelector('#ftPanel.forge85-open:not([hidden]),dialog[open]');
-  if(!coach){homeMode='home';return;}
+  if(!coach){homeMode='home';dashboard?.removeAttribute('data-forge-dashboard-view');return;}
+  if(dashboard&&dashboard.dataset.forgeDashboardView!==homeMode)dashboard.dataset.forgeDashboardView=homeMode;
   const selected=current();
   for(const b of bar.children){if(b.dataset.uxKey===selected){if(b.getAttribute('aria-current')!=='page')b.setAttribute('aria-current','page');}else if(b.hasAttribute('aria-current'))b.removeAttribute('aria-current');}
   if(sectionOpen())compactArchive();
@@ -33407,9 +33406,6 @@ document.querySelectorAll(rowSelector).forEach(n=>pending.add(n));flush();
 <style id="forge-consolidated-20261210-4">
 #forgeDailyConsolidated .fd-score-area{display:none!important}.forge-wellness-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.forge-wellness-choices button{min-height:44px;font-size:12px!important;margin:0!important;padding:4px 2px!important;white-space:normal!important;background:#22242a;color:#e5ca87;border:1px solid #625033}.forge-wellness-choices button[aria-pressed=true]{background:#e5c573!important;color:#141414!important}.forge-trophy{background:linear-gradient(130deg,#23201b,#16171c)!important;border-color:#76603b!important}.forge-trophy-won{border-color:#e5c573!important}.forge-trophy progress{accent-color:#e5c573}
 html body.forge-ux-coach #forgeCoachQuick{display:none!important}
-html body.forge-ux-coach #mainNav.forge-admin-home #forgeHomePersonalArchive,html body.forge-ux-coach #mainNav.forge-admin-home #forgeHomePersonalPerformance{display:none!important}
-html body.forge-ux-coach #mainNav.forge-admin-home.forge-business-closed > button[data-forge-area=business]:not([data-section="Prenotazioni"]),html body.forge-ux-coach #mainNav.forge-admin-home.forge-tools-closed button[data-section="Video esercizi"],html body.forge-ux-coach #mainNav.forge-admin-home.forge-tools-closed button[data-section="Forge Studio"],html body.forge-ux-coach #mainNav.forge-admin-home.forge-tools-closed button[data-section="Profilo"]{display:none!important}
-#mainNav.forge-admin-home .forge-home-area[role=button]{cursor:pointer;min-height:44px;display:flex!important;align-items:center;justify-content:space-between}#mainNav.forge-admin-home .forge-home-area[role=button]::after{content:'＋';color:var(--gold)}#mainNav.forge-admin-home .forge-home-area[aria-expanded=true]::after{content:'−'}
 html body.forge-ux-coach #app #mainNav.forge-admin-home button[data-section="Allenamento"]{grid-column:span 2;min-height:48px!important;border-color:#c4a260!important}
 #forgeHomeWellness{grid-column:1/-1;order:8;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0 5px}#forgeHomeWellness button{min-height:44px!important;margin:0!important;grid-column:auto!important}#mainNav:not(.forge-admin-home) #forgeHomeWellness{display:none!important}
 #sectionContent .forge-directory-list .forge-directory-email{display:none!important}#sectionContent .forge-directory-list .f31-package[hidden]{display:none!important}#sectionContent .forge-directory-list .f30-client{cursor:pointer}html body.forge-ux-coach #sectionContent .forge-directory-list .f30-client>button{font-size:23px!important;background:transparent!important;border-color:transparent!important;color:var(--gold)!important;box-shadow:none!important}
@@ -33422,14 +33418,10 @@ html body.forge-ux-coach #app #mainNav.forge-admin-home button[data-section="All
 <script>
 (()=>{'use strict';const nav=document.getElementById('mainNav'),root=document.getElementById('sectionContent');if(!nav||!root)return;
 function make(tag,text){const e=document.createElement(tag);e.textContent=text;return e;}
-function toggleHeading(h,cls){if(!h||h.dataset.compactToggle)return;h.dataset.compactToggle='1';h.setAttribute('role','button');h.tabIndex=0;const paint=()=>h.setAttribute('aria-expanded',String(!nav.classList.contains(cls)));const click=()=>{nav.classList.toggle(cls);paint();};h.onclick=click;h.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();click();}};paint();}
-nav.classList.add('forge-business-closed','forge-tools-closed');toggleHeading(nav.querySelector('h3[data-forge-area=business]'),'forge-business-closed');
-const more=make('h3','Altro · Studio, video e profilo');more.className='forge-home-area';more.style.order='40';nav.append(more);toggleHeading(more,'forge-tools-closed');
-const style=document.createElement('style');style.textContent='#mainNav.forge-admin-home button[data-section="Video esercizi"],#mainNav.forge-admin-home button[data-section="Forge Studio"],#mainNav.forge-admin-home button[data-section="Profilo"]{order:41!important}';document.head.append(style);
-const well=make('div','');well.id='forgeHomeWellness';for(const [label,tab] of [['♡ Benessere oggi','daily'],['🏆 Sfide e traguardi','challenges']]){const b=make('button',label);b.type='button';b.onclick=()=>{const dest=document.getElementById('forgeDailyNav');if(typeof user==='undefined'||!user||role!=='admin'||!dest||dest.disabled||dest.classList.contains('f50-locked')||(window.forgeCanOpenModule&&!window.forgeCanOpenModule('Forge Daily')))return;window.forgeDailyRequestedTab=tab;dest.click();};well.append(b);}nav.append(well);
-const navDaily=document.getElementById('forgeDailyNav');if(navDaily)navDaily.classList.add('forge-home-daily-original');const hide=document.createElement('style');hide.textContent='#mainNav.forge-admin-home .forge-home-daily-original{display:none!important}';document.head.append(hide);
-// Altro in bottom bar must reveal the real existing tools and business controls.
-document.getElementById('forgeUxNav')?.addEventListener('click',e=>{if(e.target.closest('[data-ux-key="more"]')){nav.classList.remove('forge-business-closed','forge-tools-closed');for(const h of nav.querySelectorAll('h3[data-compact-toggle]'))h.setAttribute('aria-expanded','true');}},true);
+const more=make('h3','Strumenti e profilo');more.className='forge-home-area';more.dataset.forgeArea='tools';nav.append(more);
+const heading=make('h3','Benessere e obiettivi');heading.id='forgeWellnessHeading';heading.className='forge-home-area';nav.append(heading);
+const well=make('div','');well.id='forgeHomeWellness';for(const [label,tab,path] of [['Benessere oggi','daily','M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z'],['Sfide e traguardi','challenges','M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-6-3h4']]){const b=make('button','');b.type='button';const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',path);svg.append(p);b.append(svg,make('span',label));b.onclick=()=>{const dest=document.getElementById('forgeDailyNav');if(typeof user==='undefined'||!user||role!=='admin'||!dest||dest.disabled||dest.classList.contains('f50-locked')||(window.forgeCanOpenModule&&!window.forgeCanOpenModule('Forge Daily')))return;window.forgeDailyRequestedTab=tab;dest.click();};well.append(b);}nav.append(well);
+const navDaily=document.getElementById('forgeDailyNav');if(navDaily)navDaily.classList.add('forge-home-daily-original');
 let queued=false;const wired=new WeakSet();function update(){queued=false;const list=root.querySelector('.forge-directory-list');if(!list){if(root.classList.contains('forge-counter-ready'))root.classList.remove('forge-counter-ready');return;}const stats=root.querySelector(':scope > .stats'),filters=root.querySelector('.f39-filters'),toolbar=root.querySelector('.forge-directory-toolbar');if(!stats||!toolbar)return;
  const access=root.querySelector(':scope > #forgeV51'),training=[...root.querySelectorAll(':scope > button')].find(x=>x.textContent.trim()==='Training clienti');let top=root.querySelector('.forge-directory-top');if(access&&training&&!top){top=make('div','');top.className='forge-directory-top';root.prepend(top);const ab=access.querySelector(':scope > button');if(ab)ab.textContent='Gestione';training.textContent='Training';top.append(access,training);}
  if(filters){const mapping={'Clienti':'Tutti','Attivi':'Attivi','In attesa':'In attesa','Sospesi':'Sospesi','Non attivi':'Non attivi','Da verificare':'Da verificare'};let ok=true;for(const stat of stats.querySelectorAll('.stat')){const name=stat.querySelector('span')?.textContent.trim(),target=mapping[name];if(!target)continue;const btn=[...filters.querySelectorAll('button')].find(b=>b.textContent.trim()===target);if(!btn){ok=false;continue;}if(!stat.classList.contains('forge-directory-counter'))stat.classList.add('forge-directory-counter');stat.setAttribute('role','button');stat.tabIndex=0;const selected=String(filters.dataset.value===target);if(stat.getAttribute('aria-pressed')!==selected)stat.setAttribute('aria-pressed',selected);if(!wired.has(stat)){wired.add(stat);stat.onclick=()=>btn.click();stat.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();btn.click();}};}}// Keep the secondary unknown filter if no corresponding count exists.
@@ -33444,75 +33436,52 @@ function queue(){if(!queued){queued=true;requestAnimationFrame(update);}}new Mut
 <style>#mainNav.forge-admin-home h3[data-forge-area=coaching]{order:9!important}#mainNav.forge-admin-home button[data-forge-area=coaching]{order:10!important}#mainNav.forge-admin-home h3[data-forge-area=personal]{order:19!important}#mainNav.forge-admin-home button[data-forge-area=personal]{order:20!important}</style>
 <style>html body.forge-ux-coach #sectionCard.f39-clients:has(.forge-directory-list) #sectionContent > .stats{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important}html body.forge-ux-coach #sectionCard.f39-clients:has(.forge-directory-list) #sectionContent > .stats .stat{min-height:44px!important;padding:4px 2px!important;text-align:center;overflow-wrap:anywhere}html body.forge-ux-coach #sectionCard.f39-clients:has(.forge-directory-list) #sectionContent > .stats .stat span{font-size:10px!important;white-space:normal!important}</style>
 
-<style id="forge-dashboard-visual-only-20261210">
-/* Coach dashboard only. No changes to data, actions, role checks or scripts. */
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home {
-  grid-template-columns:repeat(6,minmax(0,1fr))!important;
-  gap:5px!important;
-}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button {
-  grid-column:span 2!important;
-  min-height:46px!important;
-  height:auto!important;
-  padding:5px 3px!important;
-  gap:3px!important;
-  border-radius:10px!important;
-  font-size:11px!important;
-  line-height:1.18!important;
-  background:#1b1d22!important;
-  box-shadow:none!important;
-}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button[data-forge-area="coaching"],
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > #forgeV30Chat,
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > #forgeV30Clients {
-  grid-column:span 3!important;
-  flex-direction:row!important;
-  justify-content:center!important;
-  gap:6px!important;
-  padding:6px 5px!important;
-  font-size:12px!important;
-}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button svg,
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home #forgeHomeWellness button svg {
-  width:18px!important;height:18px!important;min-width:18px!important;
-}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button[data-section="Allenamento"] {
-  grid-column:span 2!important;
-  border-color:#c4a260!important;
-}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > .forge-home-area {
-  grid-column:1/-1!important;
-  padding:5px 2px 2px!important;
-  margin:2px 0 0!important;
-  font-size:13px!important;
-}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > #forgeHomeWellness {
-  grid-column:1/-1!important;
-  gap:5px!important;
-  margin:0 0 3px!important;
-}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home > #forgeHomeWellness > button {
-  min-height:46px!important;
-  padding:5px 3px!important;
-  border-radius:10px!important;
-  gap:3px!important;
-  font-size:11px!important;
-  line-height:1.18!important;
-}
-/* Hide only the redundant Daily entry, and only while both existing shortcuts
-   are present and not flagged hidden, locked or disabled. Keep its DOM and handler. */
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home:has(> #forgeHomeWellness:not([hidden]):not(.hidden) > button:first-child:not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]):not(:disabled)):has(> #forgeHomeWellness > button:nth-child(2):not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]):not(:disabled)) > #forgeDailyNav.forge-home-daily-original {
-  display:none!important;
-}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home button:focus-visible {
-  outline:2px solid #e9c675!important;outline-offset:1px!important;
-}
-@media(max-width:350px){
-  html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button,
-  html:root body.forge-ux-coach #app #mainNav.forge-admin-home > button[data-section="Allenamento"] {
-    grid-column:span 3!important;
-  }
-}
+<style id="forge-dashboard-premium-20261210">
+/* Isolated coach dashboard: all module elements and original handlers retained. */
+#forgeMoreTitle {display:none!important}
+html body.forge-ux-coach #app .forge-ux-dashboard {background:#121419!important;border:1px solid #34312c!important;border-radius:20px!important;padding:12px!important;margin:6px 0!important;box-shadow:none!important;scroll-margin-top:8px}
+html body.forge-ux-coach #app .forge-ux-dashboard #forgeHomeTitle,html body.forge-ux-coach #app .forge-ux-dashboard #forgeMoreTitle {font-size:21px!important;letter-spacing:-.55px!important;line-height:1.2!important;color:#f6f1e8!important;margin:0 0 9px!important;font-weight:750!important}
+html body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #forgeHomeTitle {display:none!important}
+html body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #forgeMoreTitle {display:block!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;align-items:stretch!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button {grid-column:auto!important;min-height:51px!important;padding:8px 7px!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;text-align:left!important;gap:7px!important;border-radius:12px!important;border:1px solid #34353a!important;background:#202228!important;color:#f5f2ee!important;font-size:12px!important;font-weight:650!important;line-height:1.18!important;box-shadow:none!important;letter-spacing:0!important;touch-action:manipulation}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button svg {width:20px!important;height:20px!important;min-width:20px!important;color:#e0bb76!important;flex:none!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:not(:has(svg))[data-f79-icon]::before {font-size:20px!important;min-width:20px;text-align:center;color:#e0bb76!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button span {color:inherit!important;min-width:0}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:focus-visible {outline:2px solid #e8c680!important;outline-offset:1px!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:active {background:#303139!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:is([hidden],.hidden,.f50-locked,[data-f58-hide="1"],[data-f64-visible="0"]) {display:none!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > .forge-home-area {grid-column:1/-1!important;border:0!important;padding:5px 1px 1px!important;margin:5px 0 0!important;min-height:0!important;color:#d9b677!important;font-size:12px!important;letter-spacing:.65px!important;text-transform:uppercase;font-weight:750!important;line-height:1.3!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > .forge-home-area small {display:none!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > h3[data-forge-area="coaching"] {order:1!important;margin-top:0!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-forge-area="coaching"],html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > :is(#forgeV30Clients,#forgeV30Chat) {order:2!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeV30Clients {order:1!important}
+/* Heading stays first: clients start at order 2, others at 3. */
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > h3[data-forge-area="coaching"] {order:0!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > h3[data-forge-area="personal"] {order:10!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-forge-area="personal"] {order:13!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-section="Allenamento"] {order:11!important;background:#30291f!important;border-color:#967744!important;color:#f5e1b4!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-section="Forge Nutrition"] {order:12!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness {grid-column:1/-1!important;order:21!important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important;margin:0!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeWellnessHeading {order:20!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness button {background:#24221e!important;border-color:#4b4031!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness button::before,html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness button::after {display:none!important;content:none!important}
+/* Home = coach and personal. The other tab contains every other original module, including future unclassified entries. */
+html:root body.forge-ux-coach #app .forge-ux-dashboard:not([data-forge-dashboard-view="more"]) #mainNav.forge-admin-home > button:not([data-forge-area="personal"]):not([data-forge-area="coaching"]):not(#forgeV30Clients):not(#forgeV30Chat),
+html:root body.forge-ux-coach #app .forge-ux-dashboard:not([data-forge-dashboard-view="more"]) #mainNav.forge-admin-home > button:is([data-section="Video esercizi"],[data-section="Forge Studio"],[data-section="Profilo"]),
+html:root body.forge-ux-coach #app .forge-ux-dashboard:not([data-forge-dashboard-view="more"]) #mainNav.forge-admin-home > h3:is([data-forge-area="business"],[data-forge-area="tools"]) {display:none!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > :is(h3[data-forge-area="coaching"],h3[data-forge-area="personal"],#forgeHomeWellness,#forgeWellnessHeading,#forgeV30Clients,#forgeV30Chat),
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button:is([data-forge-area="coaching"],[data-forge-area="personal"]):not([data-section="Video esercizi"]):not([data-section="Forge Studio"]):not([data-section="Profilo"]) {display:none!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > h3[data-forge-area="business"] {order:0!important;margin-top:0!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button {order:1!important;min-height:57px!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > h3[data-forge-area="tools"] {order:2!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button:is([data-section="Video esercizi"],[data-section="Forge Studio"],[data-section="Profilo"]) {order:3!important}
+/* Existing Daily entry stays as fallback when the two shortcuts are unavailable. */
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home:has(> #forgeHomeWellness:not([hidden]):not(.hidden) > button:first-child:not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]):not(:disabled)):has(> #forgeHomeWellness > button:nth-child(2):not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]):not(:disabled)) > #forgeDailyNav.forge-home-daily-original {display:none!important}
+html body.forge-ux-coach:not(.forge-ux-section-open):has(.forge-ux-dashboard[data-forge-dashboard-view="more"]) #app>.f29-home {display:none!important}
+html body.forge-ux-coach #forgeUxNav {background:#121419!important;border-top:1px solid #39352e!important;box-shadow:none!important;padding-inline:8px!important}
+html body.forge-ux-coach #forgeUxNav button[aria-current="page"] {background:#2c261e!important;border-color:transparent!important;color:#e6c27f!important}
+@media(max-width:350px){html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button {font-size:11px!important;gap:5px!important;padding-inline:5px!important}}
 </style>
 </body>
 </html>
