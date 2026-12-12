@@ -4026,7 +4026,7 @@ function renderTrainingV2(root){
         query=query.eq(
           'client_id',
           user.id
-        );
+        ).eq('forge_client_visibility','visible').is('archived_at',null).neq('status','archived').neq('status','draft');
       }
 
       const {data,error}=await query;
@@ -8566,6 +8566,7 @@ async function trainingBuilderT12(root){
   let selectedClient=null;
   let busy=false;
   let loadVersion=0;
+  let archiveOpen=false;
 
   async function execute(fn){
 
@@ -8724,6 +8725,8 @@ async function trainingBuilderT12(root){
     const target=admin?
       client.value:account;
 
+    const oldArchive=programs.querySelector('details[data-forge-client-archive]');
+    if(oldArchive)archiveOpen=oldArchive.open;
     programs.replaceChildren();
 
     if(!target){
@@ -8741,87 +8744,60 @@ async function trainingBuilderT12(root){
       'p','Caricamento programmi...','muted'
     ));
 
-    const {data,error}=await db
-      .from('forge_v4_programs')
-      .select(
-        'id,client_id,title,description,'+
-        'goal,difficulty,duration_weeks,status'
-      )
-      .eq('client_id',target)
-      .order('created_at',{
-        ascending:false
-      })
-      .limit(100);
-
-    if(!current()||
-      version!==loadVersion)return;
-
+    let query=db.from('forge_v4_programs').select(
+      'id,client_id,title,description,goal,difficulty,duration_weeks,status'+
+      (admin?'':',archived_at,end_date,start_date,forge_client_visibility')
+    ).eq('client_id',target).order('created_at',{ascending:false}).limit(100);
+    if(!admin)query=query.eq('is_template',false).neq('status','draft').neq('forge_client_visibility','deleted');
+    const {data,error}=await query;
+    if(!current()||version!==loadVersion)return;
     if(error)throw error;
-
-    programs.replaceChildren(
-      el('h3','Programmi disponibili')
-    );
-
-    if(!data?.length){
-
-      programs.append(el(
-        'p',
-        'Nessun programma assegnato.',
-        'muted'
-      ));
-    }
-
-    for(const program of data||[]){
-
+    const today=todayRome();
+    const archived=p=>!admin&&(p.forge_client_visibility==='archived'||p.archived_at!=null||p.status==='archived'||(p.end_date&&p.end_date<today));
+    const previousOpen=programs.querySelector('details[data-forge-client-archive]')?.open||archiveOpen;
+    programs.replaceChildren(el('h3',admin?'Programmi disponibili':'Programmi attivi e programmati'));
+    const activeRows=(data||[]).filter(p=>!archived(p));
+    const archivedRows=(data||[]).filter(archived);
+    if(!activeRows.length)programs.append(el('p','Nessun programma disponibile.','muted'));
+    function cardFor(program,isArchived){
       const card=el('div','','item');
-
-      add(
-        card,
-        el('h3',program.title||'Programma'),
-        el(
-          'p',
-          'Stato: '+(program.status||'—'),
-          'small'
-        )
-      );
-
-      if(program.description){
-
-        card.append(el(
-          'p',program.description
-        ));
+      add(card,el('h3',program.title||'Programma'),el('p','Stato: '+(isArchived?'archiviato':(!admin&&program.start_date&&program.start_date>today?'programmato':program.status||'—')),'small'));
+      if(program.description)card.append(el('p',program.description));
+      if(program.duration_weeks)card.append(el('p','Durata: '+program.duration_weeks+' settimane'));
+      card.append(button(admin?'Apri e gestisci scheda':'Visualizza scheda',()=>execute(async()=>{
+        selectedProgram=program.id;selectedClient=target;await openProgram();
+        if(current())editor.scrollIntoView({behavior:'smooth',block:'start'});
+      }),'secondary'));
+      if(!admin){
+        const actions=el('div','','forge-client-program-actions');
+        const change=(action,label,question)=>button(label,()=>execute(async()=>{
+          if(!confirm(question))return;
+          const result=await rpcT12('forge_client_program_visibility_v1',{p_program_id:program.id,p_action:action});
+          if(result!==true)throw Error('Modifica non confermata.');
+          if(!current())return;
+          if(selectedProgram===program.id){selectedProgram=null;editor.replaceChildren();}
+          const oldArchive=programs.querySelector('details[data-forge-client-archive]');
+          archiveOpen=isArchived||action==='archive';
+          if(oldArchive)oldArchive.open=archiveOpen;
+          await loadPrograms();
+          if(current())statusT12(feedback,action==='archive'?'Scheda archiviata.':action==='restore'?'Scheda ripristinata.':'Scheda rimossa dalla tua lista. Lo storico è conservato.');
+          window.dispatchEvent(new Event('forgeClientProgramsChanged'));
+        }),'secondary');
+        if(!isArchived)actions.append(change('archive','Archivia','Spostare questa scheda nell’archivio?'));
+        else if(program.forge_client_visibility==='archived'&&!program.archived_at&&program.status==='active'&&(!program.end_date||program.end_date>=today))actions.append(change('restore','Ripristina','Riportare questa scheda tra i programmi disponibili?'));
+        actions.append(change('delete','Elimina','Rimuovere questa scheda dalla tua lista? Gli allenamenti registrati resteranno nello storico.'));
+        card.append(actions);
       }
-
-      if(program.duration_weeks){
-
-        card.append(el(
-          'p',
-          'Durata: '+program.duration_weeks+
-          ' settimane'
-        ));
-      }
-
-      card.append(button(
-        admin?'Apri e gestisci scheda':
-        'Visualizza scheda',
-        ()=>execute(async()=>{
-
-          selectedProgram=program.id;
-          selectedClient=target;
-
-          await openProgram();
-
-          if(current()){
-            editor.scrollIntoView({
-              behavior:'smooth',
-              block:'start'
-            });
-          }
-        }),
-        'secondary'
-      ));
-
-      programs.append(card);
+      return card;
+    }
+    for(const program of activeRows)programs.append(cardFor(program,false));
+    if(!admin){
+      const archive=el('details','','item');archive.dataset.forgeClientArchive='1';
+      archive.append(el('summary','Archivio schede ('+archivedRows.length+')'));
+      archive.open=previousOpen;archive.addEventListener('toggle',()=>{archiveOpen=archive.open;});
+      if(!archivedRows.length)archive.append(el('p','Nessuna scheda archiviata.','muted'));
+      for(const program of archivedRows)archive.append(cardFor(program,true));
+      programs.append(archive);
     }
   }
 
@@ -9412,17 +9388,16 @@ async function trainingBuilderT12(root){
     );
   }
 
-  add(
-    panel,
-    feedback,
-    button(
-      'Aggiorna programmi',
-      ()=>execute(loadPrograms),
-      'secondary'
-    ),
-    programs,
-    editor
-  );
+  add(panel,feedback);
+  if(admin)panel.append(button('Aggiorna programmi',()=>execute(loadPrograms),'secondary'));
+  add(panel,programs,editor);
+  if(window.forgeT12ProgramRefresh){window.removeEventListener('focus',window.forgeT12ProgramRefresh);document.removeEventListener('visibilitychange',window.forgeT12ProgramRefresh);}
+  if(!admin){
+    let lastRefresh=Date.now();
+    const refresh=()=>{if(current()&&!document.hidden&&!busy&&Date.now()-lastRefresh>2500){lastRefresh=Date.now();void execute(loadPrograms);}};
+    window.forgeT12ProgramRefresh=refresh;
+    window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
+  }
 
   try{
 
@@ -9961,10 +9936,9 @@ await loadSession();
 return;
 }
 
-const {data:programs,error:pe}=
-await client.from("forge_v4_programs")
-.select("id,title,status")
-.eq("client_id",uid);
+let programQuery=client.from("forge_v4_programs").select("id,title,status").eq("client_id",uid);
+if(role!=="admin")programQuery=programQuery.eq("forge_client_visibility","visible").eq("status","active").is("archived_at",null).eq("is_template",false);
+const {data:programs,error:pe}=await programQuery;
 
 if(pe)throw new Error(pe.message);
 
@@ -10838,12 +10812,19 @@ if(user?.id!==ownerAtLoad||uid!==ownerAtLoad||$("ftPanel").hidden||content.first
 if(r.error){const note=document.createElement("p");note.textContent="Schede non disponibili: "+r.error.message;content.append(note);return;}
 
 const canManage=false; // Management remains in the dedicated archive, not in Allenati.
+let clientVisibleIds=null;
+if(role!=='admin'){
+ const vis=await db.from('forge_v4_programs').select('id').eq('client_id',uid).eq('forge_client_visibility','visible');
+ if(user?.id!==ownerAtLoad||uid!==ownerAtLoad||$("ftPanel").hidden||content.firstChild!==viewAtLoad)return;
+ if(vis.error){const note=document.createElement('p');note.textContent='Schede non verificabili. Riprova riaprendo Allenati.';content.append(note);return;}
+ clientVisibleIds=new Set((vis.data||[]).map(x=>x.id));
+}
 const adaptiveIds=new Set();
 try{const ar=await db.from("forge_adaptive_training_v1").select("session_id").eq("owner_id",uid);if(!ar.error){const ids=(ar.data||[]).map(x=>x.session_id).filter(Boolean);for(let i=0;i<ids.length;i+=75){const sr=await db.from("forge_workout_sessions").select("program_id").in("id",ids.slice(i,i+75));if(!sr.error)for(const x of sr.data||[])if(x.program_id)adaptiveIds.add(x.program_id);}}}catch(e){console.warn("Forge adaptive directory",e);}
 if(user?.id!==ownerAtLoad||uid!==ownerAtLoad||$("ftPanel").hidden||content.firstChild!==viewAtLoad)return;
 let visiblePrograms=0;
 for(const p of r.data||[]){
-if(adaptiveIds.has(p.id)||p.client_id!==uid||p.status!=="active"||p.is_template===true||p.archived_at!=null)continue;
+if((clientVisibleIds&&!clientVisibleIds.has(p.id))||adaptiveIds.has(p.id)||p.client_id!==uid||p.status!=="active"||p.is_template===true||p.archived_at!=null)continue;
 visiblePrograms++;
 const card=document.createElement("div");
 card.className="ftCard";
@@ -11259,6 +11240,10 @@ $("ftClose").onclick=()=>{
 $("ftPanel").classList.remove("forge85-open");
 $("ftPanel").hidden=true;
 };
+window.addEventListener('forgeClientProgramsChanged',()=>{
+ if(role==='admin'||user?.id!==uid||sessionId||$("ftPanel").hidden)return;
+ $("ftClose").click();
+});
 
 })();
 </script>
@@ -13107,7 +13092,7 @@ if(accountRole==="admin"){
  archiveEntries=await rows(archiveQuery.order("updated_at",{ascending:false}));
  data=archiveEntries.filter(p=>p.entry_type!=="draft").map(p=>({...p,id:p.entry_id,owner_id:uid,is_template:p.entry_type==="template"}));
 }else{
- data=await rows(c.from("forge_v4_programs").select("id,title,description,status,client_id,owner_id").eq("client_id",uid).order("created_at",{ascending:false}));
+ data=await rows(c.from("forge_v4_programs").select("id,title,description,status,client_id,owner_id").eq("client_id",uid).eq("forge_client_visibility","visible").order("created_at",{ascending:false}));
 }
 if(!current())return;
 programOutput.replaceChildren();
@@ -32424,7 +32409,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.12.2';
+ const version='2026.12.12.3';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33546,6 +33531,7 @@ new MutationObserver(schedule).observe(document.getElementById('sectionTitle'),{
 new MutationObserver(schedule).observe(document.getElementById('sectionContent'),{childList:true});
 window.forgePushBeforeLogout=async()=>{if(busy)throw Error('Operazione push ancora in corso');if(!supported())return;const reg=await getReg();const sub=await reg?.pushManager.getSubscription();if(!sub)return;const active=await rpc('forge_push_status_v1',{p_endpoint:sub.endpoint});if(active===true){const ok=await rpc('forge_push_unregister_v1',{p_endpoint:sub.endpoint});if(ok!==true)throw Error('Disattivazione non confermata');}if(!await sub.unsubscribe())throw Error('Disiscrizione non confermata');prepared=null;};
 window.addEventListener('focus',()=>{mount();void refresh();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){mount();void refresh();}});
 mount();
 })();
 
@@ -33557,6 +33543,9 @@ mount();
 #forge18-menu[data-forge-role="client"] > #f18-video,
 #mainNav:not(.forge-admin-home) #forgeHomePersonalArchive,
 #mainNav:not(.forge-admin-home) #forgeHomePersonalPerformance {display:none!important}
+</style>
+<style id="forge-client-archive-20261212-3">
+.forge-client-program-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.forge-client-program-actions button{flex:1;min-width:100px;margin:0!important}.forge-client-program-actions button:last-child{color:#ffb5b5!important}#forgeTrainingV12 details[data-forge-client-archive]>summary{cursor:pointer;color:var(--gold,#e9c675);font-weight:700;padding:8px 0}
 </style>
 </body>
 </html>
