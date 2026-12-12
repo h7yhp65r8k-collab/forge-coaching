@@ -10828,7 +10828,7 @@ if(!active?.session_id){
 const modes=document.createElement("div");modes.className="ftCard forge-adaptive-modes";
 const h=document.createElement("h3");h.textContent="Scegli come allenarti";modes.append(h);content.append(modes);
 button("Allenamento libero",()=>adaptiveBuilder("free"),modes);
-button("Allenamento extra",()=>adaptiveBuilder("extra"),modes);
+if(role==="admin")button("Allenamento extra",()=>adaptiveBuilder("extra"),modes);
 const hint=document.createElement("p");hint.className="small";hint.textContent="Per sostituire una giornata programmata, apri la scheda attiva e scegli Allenamento alternativo.";modes.append(hint);
 }
 const ownerAtLoad=uid, viewAtLoad=content.firstChild;
@@ -10855,7 +10855,8 @@ card.innerHTML=`
 "Programma assegnato"}</p>
 `;
 content.appendChild(card);
-button("Apri programma",()=>openProgram(p),card);
+if(role==="admin")button("Apri programma",()=>openProgram(p),card);
+else {button("Allenati con la scheda",()=>openProgram(p,"scheduled"),card);button("Allenamento alternativo",()=>openProgram(p,"alternative"),card);}
 if(p.owner_id===uid){
 if(canManage===true){
 button("Visualizza scheda",async()=>{const d=await forgeProgramData(db,p.id);forgeReadOnlyProgram(d);},card);
@@ -10871,7 +10872,7 @@ button("Elimina definitivamente",async()=>{if(!confirm("Eliminare definitivament
 
 if(!visiblePrograms){
 content.insertAdjacentHTML("beforeend",
-"<p>Nessuna scheda attiva. Puoi comunque iniziare un allenamento libero o extra qui sopra.</p>");
+role==="admin"?"<p>Nessuna scheda attiva. Puoi comunque iniziare un allenamento libero o extra qui sopra.</p>":"<p>Nessuna scheda attiva assegnata dal coach. Puoi comunque iniziare un allenamento libero.</p>");
 }
 }
 
@@ -10914,7 +10915,7 @@ await home();
 button("Indietro",home);
 }
 
-async function openProgram(p){
+async function openProgram(p,mode=null){
 content.innerHTML=`
 <h3>${esc(p.title)}</h3>
 <p>${esc(p.description)}</p>
@@ -10922,7 +10923,7 @@ content.innerHTML=`
 
 button("Indietro",home);
 
-if(p.owner_id===uid){
+if(role==="admin"&&p.owner_id===uid){
 button("Attiva programma",async()=>{
 await rpc("forge_training_v7_activate_program",{
 p_program_id:p.id
@@ -10963,9 +10964,8 @@ card.className="ftCard";
 card.innerHTML=`<strong>${esc(d.title)}</strong>`;
 content.appendChild(card);
 
-button("Inizia allenamento",
-()=>openDay(d.id,p.id,false),card);
-if(p.status==="active"&&!p.is_template){button("Allenamento alternativo",()=>adaptiveBuilder("alternative",d,p),card);}
+if(mode!=="alternative")button("Inizia allenamento",()=>openDay(d.id,p.id,false),card);
+if(mode!=="scheduled"&&p.status==="active"&&!p.is_template){button("Allenamento alternativo",()=>adaptiveBuilder("alternative",d,p),card);}
 
 if(false && p.owner_id===uid){
 button("Modifica esercizi",
@@ -13979,6 +13979,7 @@ window.forgeOpenClientFeedback=function(){
 function createMenu(root){
 const menu=make("div");
 menu.id="forge18-menu";
+menu.dataset.forgeRole=role==="admin"?"coach":"client";
 const entry=forgeTrainingWorkspace();
 if(entry)menu.dataset.workspace=entry.startsWith("personal")?"personal":"clients";
 if(entry)menu.dataset.entry=entry;
@@ -13991,7 +13992,7 @@ const train=createGroup(
 menu,
 "f18-train",
 "Allenati",
-"Scheda attiva · Libero · Alternativo · Extra"
+role==="admin"?"Scheda attiva · Libero · Alternativo · Extra":"Allenati con la scheda · Allenamento alternativo · Allenamento libero"
 );
 
 const editor=createGroup(
@@ -15056,7 +15057,7 @@ function mountTraining(){
  box.id="forge21-train";
 
  E("p",
- "Allenati con la tua scheda oppure crea una sessione libera o extra.",
+ role==="admin"?"Allenati con la tua scheda oppure crea una sessione libera o extra.":"Allenati con la scheda, scegli un allenamento alternativo oppure inizia un allenamento libero.",
  box,"small");
 
  B(box,"Scegli come allenarti",()=>{
@@ -20797,7 +20798,7 @@ function installMenu(){
  if(homeTitle){const label=adminHome?'La tua dashboard':'Le tue sezioni';if(homeTitle.textContent!==label)homeTitle.textContent=label;}
  for(const b of nav.querySelectorAll('button')){
   const entry=b.dataset.forgeShortcut;
-  if(entry){b.hidden=!adminHome&&entry!=='personal-archive';b.onclick=()=>{if(!user||(!adminHome&&entry!=='personal-archive')||(window.forgeCanOpenModule&&!window.forgeCanOpenModule('Allenamento')))return;forgeOpenTrainingWorkspace(entry);};b.dataset.forgeArea=entry.startsWith('personal')?'personal':'coaching';continue;}
+  if(entry){b.hidden=!adminHome;b.onclick=()=>{if(!user||!adminHome||(window.forgeCanOpenModule&&!window.forgeCanOpenModule('Allenamento')))return;forgeOpenTrainingWorkspace(entry);};b.dataset.forgeArea=entry.startsWith('personal')?'personal':'coaching';continue;}
   const name=b.dataset.section||b.textContent.trim();
   b.dataset.forgeArea=b.id==='forgeAddon79Cardio'||personal.has(name)?'personal':b.id==='forgeV30Clients'||b.id==='forgeV30Chat'||coaching.has(name)?'coaching':'business';
  }
@@ -32423,7 +32424,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.12.1';
+ const version='2026.12.12.2';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33534,7 +33535,7 @@ function panels(){return [...document.querySelectorAll('.forge-push-panel')];}
 function render(status,enabled=false,blocked=false){painted={status,enabled,blocked};for(const p of panels()){text(p.querySelector('small'),status);const b=p.querySelector('button');text(b,enabled?'Disattiva notifiche':'Attiva notifiche');b.dataset.enabled=enabled?'1':'0';b.disabled=busy||blocked;}}
 function makePanel(id){const p=document.createElement('div');p.id=id;p.className='forge-push-panel';p.style.cssText='padding:10px;margin:8px 0;border:1px solid #59492f;border-radius:12px;';const h=document.createElement('strong');h.textContent='Notifiche push';const s=document.createElement('small');s.style.cssText='display:block;margin:6px 0;';s.textContent='Verifica in corso…';const b=document.createElement('button');b.type='button';b.textContent='Attiva notifiche';b.disabled=true;b.onclick=()=>change(b.dataset.enabled==='1');p.append(h,s,b);return p;}
 function mount(){if(!visible()){panels().forEach(p=>p.remove());lastOwner=null;prepared=null;painted=null;return;}const app=document.getElementById('app');const nav=document.getElementById('mainNav');const section=document.getElementById('sectionContent');const title=document.getElementById('sectionTitle');let fresh=false;if(nav&&nav.parentNode&&!document.getElementById('forgePushHome')){nav.before(makePanel('forgePushHome'));fresh=true;}if(section&&typeof active!=='undefined'&&active==='Profilo'&&!document.getElementById('forgePushProfile')){section.append(makePanel('forgePushProfile'));fresh=true;}if(owner()!==lastOwner){lastOwner=owner();prepared=null;painted=null;version++;void refresh();}else if(fresh){if(painted)render(painted.status,painted.enabled,painted.blocked);else void refresh();}}
-async function refresh(){if(busy||refreshing||!visible())return;refreshing=true;const id=owner();const stamp=++version;const draw=(...args)=>{if(owner()===id&&stamp===version&&visible())render(...args);};try{if(ios()&&!standalone()){draw('Su iPhone: Safari → Condividi → Aggiungi alla schermata Home, poi apri Forge dall’icona.',false,true);return;}if(!supported()){draw('Notifiche non supportate in questo browser.',false,true);return;}if(Notification.permission==='denied'){draw('Permesso negato. Riabilitalo dalle impostazioni delle notifiche del dispositivo o del sito.',false,true);return;}let reg=await getReg();let sub=await reg?.pushManager.getSubscription();if(sub){const active=await rpc('forge_push_status_v1',{p_endpoint:sub.endpoint});if(active===true){if(owner()===id&&stamp===version)prepared={id,reg,sub};draw('Attive su questo dispositivo.',true);return;}}const pub=await rpc('forge_push_public_key_v1');if(typeof pub!=='string'||pub.length<80){draw('Server push in attesa di attivazione.',false,true);return;}reg=reg||await getReg(true);sub=await reg.pushManager.getSubscription();if(owner()===id&&stamp===version)prepared={id,reg,sub,key:keyBytes(pub)};draw(sub?'Permesso presente, registrazione non confermata.':'Non attive su questo dispositivo.');}catch(e){draw('Non verificabili: '+(e.message||e),false,true);}finally{refreshing=false;if(visible()&&owner()!==id)void refresh();}}
+async function refresh(){if(busy||refreshing||!visible())return;refreshing=true;const id=owner();const stamp=++version;const draw=(...args)=>{if(owner()===id&&stamp===version&&visible())render(...args);};try{if(ios()&&!standalone()){draw('Su iPhone: Safari → Condividi → Aggiungi alla schermata Home, poi apri Forge dall’icona.',false,true);return;}if(!supported()){draw('Notifiche non supportate in questo browser.',false,true);return;}if(Notification.permission==='denied'){draw('Permesso negato. Riabilitalo dalle impostazioni delle notifiche del dispositivo o del sito.',false,true);return;}let reg=await getReg();let sub=await reg?.pushManager.getSubscription();if(sub){const active=await rpc('forge_push_status_v1',{p_endpoint:sub.endpoint});if(active===true){if(owner()===id&&stamp===version)prepared={id,reg,sub};draw('Attive su questo dispositivo.',true);return;}}const pub=await rpc('forge_push_public_key_v1');if(typeof pub!=='string'||pub.length<80){draw('Push non configurato: manca la chiave pubblica VAPID sul server.',false,true);return;}reg=reg||await getReg(true);sub=await reg.pushManager.getSubscription();if(owner()===id&&stamp===version)prepared={id,reg,sub,key:keyBytes(pub)};draw(sub?'Permesso presente, registrazione non confermata.':'Non attive su questo dispositivo.');}catch(e){draw('Non verificabili: '+(e.message||e),false,true);}finally{refreshing=false;if(visible()&&owner()!==id)void refresh();}}
 async function change(disable){if(busy||!visible()||!supported())return;const id=owner();busy=true;version++;render('Operazione in corso…',disable);const guard=()=>{if(owner()!==id||!visible())throw Error('Account cambiato.');};try{
  if(disable){const reg=await getReg();const sub=await reg?.pushManager.getSubscription();if(sub){guard();const ok=await rpc('forge_push_unregister_v1',{p_endpoint:sub.endpoint});if(ok!==true)throw Error('Disattivazione non confermata dal server.');guard();await sub.unsubscribe();}}
  else{const ready=prepared;if(!ready||ready.id!==id||!ready.key)throw Error('Registrazione in preparazione. Riapri Forge e riprova.');guard();let sub=ready.sub;if(!sub)sub=await ready.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ready.key});guard();const ok=await rpc('forge_push_register_v1',{p_subscription:sub.toJSON()});if(ok!==true)throw Error('Registrazione non confermata.');guard();const active=await rpc('forge_push_status_v1',{p_endpoint:sub.endpoint});if(active!==true)throw Error('Stato del dispositivo non confermato.');}
@@ -33549,5 +33550,13 @@ mount();
 })();
 
 </script>
+<style id="forge-client-training-20261212-2">
+#forge18-menu[data-forge-role="client"] > #f18-editor,
+#forge18-menu[data-forge-role="client"] > #f18-programs,
+#forge18-menu[data-forge-role="client"] > #f18-performance,
+#forge18-menu[data-forge-role="client"] > #f18-video,
+#mainNav:not(.forge-admin-home) #forgeHomePersonalArchive,
+#mainNav:not(.forge-admin-home) #forgeHomePersonalPerformance {display:none!important}
+</style>
 </body>
 </html>
