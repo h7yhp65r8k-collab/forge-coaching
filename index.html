@@ -22,13 +22,26 @@ body{margin:0;min-height:100vh;background-color:var(--bg,#08090b);color:#f5f5f5;
 
 <style>:root{
 --bg:#08090b;
---panel:#191a1f;
+--panel:#141416;
 --gold:#e9c675;
+--forge-ti-panel:linear-gradient(145deg,#27251f 0%,#151515 42%,#0d0e10 100%);
+--forge-ti-button:linear-gradient(145deg,#38332a 0%,#22201c 30%,#121315 68%,#0e0f11 100%);
+--forge-ti-feature:linear-gradient(145deg,#514022 0%,#30271a 38%,#171511 80%);
+--forge-ti-border:#a88b50;
+--forge-ti-shadow:inset 0 1px 0 #f5d89455,inset 0 -2px 3px #0008,0 3px 0 #59431e,0 5px 9px #0008;
+--forge-ti-card-shadow:inset 0 1px 0 #e9c67530,0 5px 13px #0008;
 --muted:#a4a5ab;
 --line:#59492f;
 --green:#75d69a;
 --red:#f18b8b;
 --yellow:#f0cd76
+}
+:root[data-forge-studio40]:not([data-forge-studio40="gold"]):not([data-forge-studio40="silver"]){
+ --forge-ti-panel:linear-gradient(145deg,var(--panel),var(--bg));
+ --forge-ti-button:linear-gradient(145deg,var(--panel),var(--bg));
+ --forge-ti-feature:linear-gradient(145deg,var(--panel),var(--bg));
+ --forge-ti-border:var(--line);
+ --forge-ti-shadow:inset 0 1px 0 #ffffff35,inset 0 -2px 3px #0008,0 3px 0 #0008,0 5px 9px #0008;
 }
 *{box-sizing:border-box}
 body{
@@ -64,8 +77,9 @@ margin:auto;
 padding:14px
 }
 .card{
-background:linear-gradient(145deg,#1b1b20,#111216);
-border:1px solid var(--line);
+background:var(--forge-ti-panel);
+border:1px solid var(--forge-ti-border);
+box-shadow:var(--forge-ti-card-shadow);
 border-radius:19px;
 padding:18px;
 margin-bottom:15px
@@ -18443,16 +18457,17 @@ const themes={
   name:'Forge Gold',
   gold:'#e9c675',
   bg:'#08090b',
-  panel:'#191a1f',
-  line:'#59492f'
+  panel:'#141416',
+  line:'#80683d'
  },
  silver:{
-  name:'Titanium',
-  gold:'#d3d8e0',
-  bg:'#090b10',
-  panel:'#191e25',
-  line:'#505965'
+  name:'Titanium Oro',
+  gold:'#e9c675',
+  bg:'#08090b',
+  panel:'#141416',
+  line:'#80683d'
  },
+ 'silver-classic':{name:'Titanium Argento',gold:'#d3d8e0',bg:'#090b10',panel:'#191e25',line:'#505965'},
  red:{
   name:'Dark Red',
   gold:'#ed7777',
@@ -18507,12 +18522,10 @@ function applySettings(s){
  const t=themes[s.theme]||themes.gold;
  const css=document.documentElement.style;
 
- if(!window.forgeStudioV40){
-  css.setProperty('--gold',s.color||t.gold);
-  css.setProperty('--bg',t.bg);
-  css.setProperty('--panel',t.panel);
-  css.setProperty('--line',t.line);
- }
+ css.setProperty('--gold',s.color||t.gold);
+ css.setProperty('--bg',t.bg);
+ css.setProperty('--panel',t.panel);
+ css.setProperty('--line',t.line);
 
  if(logo){
   const nextLogo=isAdmin()&&s.logo?s.logo:originalLogo;
@@ -19213,8 +19226,7 @@ header img{
 }
 .f29-home,
 .f29-home.f27-cover{
- background:var(--panel)!important;
- background-image:none!important;
+ background:var(--forge-ti-panel)!important;
  min-height:0!important;
  padding:15px!important;
  display:block!important;
@@ -22949,8 +22961,9 @@ if(window.forgeStudioV40)return;
 window.forgeStudioV40=true;
 
 const themes=[
- ['gold','Forge Gold','#e9c675','#08090b','#191a1f'],
- ['silver','Titanium','#d3d8e0','#090b10','#191e25'],
+ ['gold','Forge Gold','#e9c675','#08090b','#141416'],
+ ['silver','Titanium Oro','#e9c675','#08090b','#141416'],
+ ['silver-classic','Titanium Argento','#d3d8e0','#090b10','#191e25'],
  ['red','Dark Red','#ed7777','#100809','#241719'],
  ['blue','Midnight Blue','#78baff','#080e18','#15202e'],
  ['emerald','Emerald','#37e6a1','#05130e','#10271e'],
@@ -23068,19 +23081,6 @@ function load(){
   presets=Array.isArray(data.presets)?
    data.presets:[];
 
-  // One-time coach-only Titanium palette migration. Preserve the old palette as a recoverable preset.
-  if(role==='admin'&&data.titaniumPalette20261213!==1){
-   const before={...draft};
-   const reset=before.theme!=='gold'||!!before.color||before.brightness!==100;
-   if(reset){
-    const backupName='Tema precedente · 13/12/2026';
-    if(!presets.some(p=>p.name===backupName))presets=[...presets,{name:backupName,settings:before}];
-    draft={...draft,theme:'gold',color:'',brightness:100};
-   }
-   try{localStorage.setItem(storageKey(),JSON.stringify({...data,settings:draft,presets,titaniumPalette20261213:1}));}
-   catch(e){console.warn('Forge: migrazione grafica non salvata',e);}
-  }
-
  }catch(e){
   draft={...defaults};
   presets=[];
@@ -23100,8 +23100,7 @@ function save(){
    storageKey(),
    JSON.stringify({
     settings:draft,
-    presets:presets,
-    titaniumPalette20261213:1
+    presets:presets
    })
   );
 
@@ -23189,13 +23188,13 @@ function applyTheme(){
   draft.brightness
  );
 
- // Keep Studio personalization, without redundant style invalidations.
- for(const [name,value] of [['--gold',accent],['--bg',t[3]],['--panel',t[4]],['--line',accent+'55']]){
-  if(css.getPropertyValue(name)!==value)css.setProperty(name,value);
- }
- if(document.documentElement.dataset.forgeStudio40!==draft.theme){
-  document.documentElement.dataset.forgeStudio40=draft.theme;
- }
+ css.setProperty('--gold',accent);
+ css.setProperty('--bg',t[3]);
+ css.setProperty('--panel',t[4]);
+ css.setProperty('--line',accent+'55');
+
+ document.documentElement.dataset.forgeStudio40=
+  draft.theme;
 
  const preview=get('fs40PreviewTitle');
 
@@ -27697,9 +27696,9 @@ count().catch(console.warn);
  align-items:center;
  justify-content:center;
  opacity:1!important;
- 
- 
- 
+ background:linear-gradient(120deg,#f4dc95,#c49a48)!important;
+ color:#17130d!important;
+ border:1px solid #c49a48!important;
  border-radius:12px!important;
  min-height:62px;
  font-weight:750;
@@ -30067,15 +30066,20 @@ forgeUiEvery(mountCardio,2000,/^(Allenamento|Forge Training)$/i);
 <!-- FORGE V78: Cardio integrato nel menu Training; dashboard coach e fix dieta V77 conservati. -->
 
 <!-- FORGE V79 ADD-ON -->
-<style>
-
+<style>html[data-forge-studio40] #mainNav button[data-f64-visible="1"] {
+ background:var(--forge-ti-button)!important;
+ border-color:var(--gold)!important;
+}
+html[data-forge-luxury79="1"] body {
+ background:var(--bg)!important;
+}
 html[data-forge-luxury79="1"] #mainNav button[data-f64-visible="1"] {
- 
- 
- 
+ background:var(--forge-ti-button)!important;
+ color:#f4dc95!important;
+ border:1px solid #b39455!important;
  border-radius:16px!important;
  min-height:86px;
- 
+ box-shadow:var(--forge-ti-shadow);
  flex-direction:column;
  gap:6px;
 }
@@ -30092,8 +30096,14 @@ html[data-forge-luxury79="1"] #mainNav button[data-f64-visible="1"]::before {
  line-height:1;
  box-shadow:inset 0 1px 2px #fff8d2,inset 0 -3px 3px #5e3b13,0 4px 6px #000;
 }
-
-
+html[data-forge-luxury79="1"] #mainNav button:active {
+ transform:translateY(2px)
+}
+html[data-forge-luxury79="1"] .card:not(.f27-cover) {
+ background:var(--forge-ti-panel)!important;
+ border-color:var(--forge-ti-border);
+ box-shadow:var(--forge-ti-card-shadow);
+}
 </style>
 <script>
 (function(){
@@ -30245,20 +30255,31 @@ mount();
 <!-- FINE FORGE V79 ADD-ON -->
 
 <!-- FORGE V80 LUXURY THEME FIX -->
-<style>
-
+<style>html[data-forge-studio40] body {
+ background:var(--bg)!important;
+ filter:none!important;
+}
+html[data-forge-studio40] #app {
+ filter:none!important;
+ backdrop-filter:none!important;
+}
 html[data-forge-studio40] #mainNav button[data-f64-visible="1"] {
- 
- 
- 
+ background:var(--forge-ti-button)!important;
+ color:#f5f2ee!important;
+ border:1px solid var(--gold)!important;
  border-radius:16px!important;
  min-height:78px;
  font-weight:800;
- 
- 
- 
+ text-shadow:none!important;
+ filter:none!important;
+ box-shadow:var(--forge-ti-shadow)!important;
 }
-
+html[data-forge-studio40] #app .card:not(.f27-cover) {
+ background:var(--forge-ti-panel)!important;
+ border-color:var(--forge-ti-border)!important;
+ box-shadow:var(--forge-ti-card-shadow)!important;
+ backdrop-filter:none!important;
+}
 html[data-forge-full80="1"] body {
  background-image:var(--forge-wall80)!important;
  background-size:cover!important;
@@ -30421,10 +30442,30 @@ apply();
 <!-- FINE FORGE V80 -->
 
 <!-- FORGE V80 STUDIO FIX -->
-<style>
-
-
-
+<style>html[data-forge-studio40]
+[data-f64-visible="1"] {
+  filter:none!important;
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+  text-shadow:none!important;
+}
+html[data-forge-studio40]
+[data-f64-visible="1"]:not(:active) {
+  transform:none!important;
+}
+html[data-forge-studio40]
+[data-f64-visible="1"] {
+  background:var(--forge-ti-button)!important;
+  border:1px solid var(--gold)!important;
+  color:#fff!important;
+  box-shadow:var(--forge-ti-shadow)!important;
+}
+html[data-forge-luxury79="1"]
+#mainNav button[data-f64-visible="1"] {
+  background:var(--forge-ti-button)!important;
+  color:#f4dc95!important;
+  border-color:#c6a45c!important;
+}
 #fs40 .fs-choice,
 #fs40 .fs-preview {
   filter:none!important;
@@ -32321,7 +32362,7 @@ console.info(
 
 <style>body #ftPanel.forge85-open:not([hidden]){position:fixed!important;inset:0!important;z-index:100000!important;overflow:auto!important;background:#08090b!important;padding:20px 14px 90px!important;} #ftPanel[hidden]{display:none!important;}</style>
 <style id="forge-titanium-elite-home">html:root body #app #mainNav {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;align-items:stretch!important;perspective:none!important;}
-html:root body #app #mainNav button {box-sizing:border-box!important;position:relative!important;inset:auto!important;float:none!important;isolation:isolate!important;width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;min-height:96px!important;margin:0!important;padding:12px 5px!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:8px!important;overflow:hidden!important;border-radius:15px!important;font-size:12px!important;font-weight:700!important;line-height:1.25!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:center!important;text-transform:none!important;transform:none!important;animation:none!important;}
+html:root body #app #mainNav button {box-sizing:border-box!important;position:relative!important;inset:auto!important;float:none!important;isolation:isolate!important;width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;min-height:96px!important;margin:0!important;padding:12px 5px!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:8px!important;overflow:hidden!important;border:1px solid var(--forge-ti-border)!important;border-radius:15px!important;background:var(--forge-ti-button)!important;color:#f5f5f5!important;font-size:12px!important;font-weight:700!important;line-height:1.25!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:center!important;text-transform:none!important;text-shadow:none!important;box-shadow:var(--forge-ti-shadow)!important;transform:none!important;filter:none!important;animation:none!important;}
 html:root body #app #mainNav button:not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]) {display:flex!important;}
 html:root body #app #mainNav button:is([hidden],.hidden,.f50-locked,[data-f58-hide="1"],[data-f64-visible="0"]) {display:none!important;}
 html:root body #app #mainNav button::before,html:root body #app #mainNav button::after {content:none!important;display:none!important;animation:none!important;}
@@ -32331,7 +32372,7 @@ html:root body #app #mainNav button span {position:static!important;display:bloc
 html:root body #app #mainNav button:active {transform:none!important;}
 @media(max-width:359px){html:root body #app #mainNav{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
 #mainNav .forge-home-area{display:none;margin:0}
-html:root body #app #mainNav:not(.forge-admin-home) button[data-forge-shortcut]:not([data-forge-shortcut="personal-archive"]){display:none!important;}
+html:root body #app #mainNav:not(.forge-admin-home) button[data-forge-shortcut]:not([data-forge-shortcut="personal-archive"]){display:none!important}
 html:root body #app #mainNav.forge-admin-home{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
 html:root body #app #mainNav.forge-admin-home .forge-home-area{display:block;grid-column:1/-1;color:var(--gold);font-size:15px;letter-spacing:.3px;padding:12px 9px 5px;border-top:1px solid #665331;margin-top:8px}
 #mainNav .forge-home-area small{display:block;font-weight:400;font-size:11px;color:var(--muted);margin-top:4px;letter-spacing:0}
@@ -32339,7 +32380,7 @@ html:root body #app #mainNav.forge-admin-home .forge-home-area{display:block;gri
 #mainNav [data-forge-area="coaching"]{order:20}#mainNav h3[data-forge-area="coaching"]{order:19}
 #mainNav [data-forge-area="business"]{order:30}#mainNav h3[data-forge-area="business"]{order:29}
 #mainNav:not(.forge-admin-home) [data-forge-area]{order:initial}
-html:root body #app #mainNav.forge-admin-home button{min-height:62px!important;flex-direction:row!important;justify-content:flex-start!important;gap:6px!important;padding:8px!important;text-align:left!important;font-size:12px!important;}
+html:root body #app #mainNav.forge-admin-home button{min-height:62px!important;flex-direction:row!important;justify-content:flex-start!important;gap:6px!important;padding:8px!important;text-align:left!important;font-size:12px!important}
 html:root body #app #mainNav.forge-admin-home button svg{width:20px!important;height:20px!important;min-width:20px!important}
 html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-icon]::before{font-size:18px!important;flex-shrink:0}
 /* The two workspaces reuse the original V17/V18 controls and archive records. */
@@ -32369,7 +32410,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.12.3';
+ const version='2026.12.13.5';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -32532,7 +32573,7 @@ body.forge-ux-coach #sectionCard:has(#forgeDailyConsolidated){padding-bottom:cal
 body.forge-ux-coach #app {padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))!important}
 body.forge-ux-coach #app .forge-ux-dashboard {padding:10px!important;margin:6px 0!important}
 html:root body.forge-ux-coach #app #mainNav.forge-admin-home {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home button {min-height:46px!important;padding:5px 7px!important;border-radius:10px!important;font-size:12px!important;gap:5px!important;}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home button {min-height:46px!important;padding:5px 7px!important;border-radius:10px!important;box-shadow:var(--forge-ti-shadow)!important;background:var(--forge-ti-button)!important;font-size:12px!important;gap:5px!important}
 html:root body.forge-ux-coach #app #mainNav.forge-admin-home button svg {width:18px!important;height:18px!important;min-width:18px!important}
 html:root body.forge-ux-coach #app #mainNav.forge-admin-home .forge-home-area {padding:7px 3px 3px!important;margin:3px 0 0!important;font-size:14px!important}
 html:root body.forge-ux-coach #app #mainNav.forge-admin-home .forge-home-area small {display:none!important}
@@ -32546,7 +32587,7 @@ body.forge-ux-coach #sectionCard #closeSectionBtn {min-height:44px!important;mar
 body.forge-ux-coach #forgeUxNav:not([hidden]) {display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:90;gap:2px;padding:4px 5px calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid #80683d;background:#101114;box-shadow:0 -4px 14px #0005}
 html body #forgeUxNav button {position:static!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:48px!important;margin:0!important;padding:3px 1px!important;background:transparent!important;color:#aaa!important;border:1px solid transparent!important;box-shadow:none!important;border-radius:9px!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap!important;transform:none!important;animation:none!important;text-transform:none!important}
 html body #forgeUxNav button::before,html body #forgeUxNav button::after{content:none!important;display:none!important}
-
+html body #forgeUxNav button[aria-current="page"] {color:#f0d28b!important;background:#262116!important;border-color:#665331!important}
 #forgeUxNav svg {width:19px!important;height:19px!important;flex:none!important;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 /* Archive: one compact card, client first, two primary actions and a 44px menu. */
 body.forge-ux-coach #sectionContent #f18-programs {padding:7px!important;margin:5px 0!important}
@@ -32687,14 +32728,14 @@ body.forge-ux-coach #sectionContent #forgeV52 .f56-actions {gap:4px!important;ma
 body.forge-ux-coach.forge-ux-section-open > header {display:none!important}
 body.forge-ux-coach main {width:100%!important;max-width:850px!important;padding:7px 9px!important;margin:0 auto!important}
 body.forge-ux-coach #app {width:100%!important;max-width:none!important;margin:0!important}
-body.forge-ux-coach #app>.f29-home {padding:7px 9px!important;margin:0 0 6px!important;min-height:0!important;box-shadow:none!important;border-radius:12px!important}
+body.forge-ux-coach #app>.f29-home {padding:7px 9px!important;margin:0 0 6px!important;min-height:0!important;box-shadow:var(--forge-ti-card-shadow)!important;border-radius:12px!important}
 body.forge-ux-coach #app>.f29-home #welcome {font-size:16px!important}
 body.forge-ux-coach #app>.f29-home #roleInfo {margin:2px 0!important;font-size:11px!important}
 body.forge-ux-coach #app>.f29-home .f29-avatar {width:36px!important;height:36px!important}
 body.forge-ux-coach #app .forge-ux-dashboard {border-radius:13px!important;margin:4px 0!important;padding:7px!important}
 body.forge-ux-coach #forgeHomeTitle {font-size:16px!important;margin:1px 0 5px!important}
 html:root body.forge-ux-coach #app #mainNav.forge-admin-home {grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important}
-html:root body.forge-ux-coach #app #mainNav.forge-admin-home button {min-height:53px!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;text-align:center!important;font-size:11px!important;line-height:1.15!important;padding:4px 2px!important;gap:3px!important;}
+html:root body.forge-ux-coach #app #mainNav.forge-admin-home button {min-height:53px!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;text-align:center!important;font-size:11px!important;line-height:1.15!important;padding:4px 2px!important;gap:3px!important;box-shadow:var(--forge-ti-shadow)!important}
 html:root body.forge-ux-coach #app #mainNav.forge-admin-home .forge-home-area {padding:5px 2px 1px!important;margin:3px 0 0!important;font-size:13px!important}
 /* Coach tasks first; personal area second; preserve business grouping and access rules. */
 #mainNav.forge-admin-home [data-forge-area="coaching"]{order:10}#mainNav.forge-admin-home h3[data-forge-area="coaching"]{order:9}
@@ -32712,7 +32753,7 @@ body.forge-ux-coach #forgeUxNav {z-index:10001}
 body.forge-ux-coach #app #sectionContent .f68-photo img {width:100%;height:auto;object-fit:contain}
 body.forge-ux-coach footer {padding:8px 8px calc(66px + env(safe-area-inset-bottom,0px))!important;font-size:10px!important}
 /* Client home retains its module visibility checks. */
-body:not(.forge-ux-coach) #app #mainNav button {min-height:72px!important;padding:6px 4px!important;gap:4px!important;font-size:11px!important;}
+body:not(.forge-ux-coach) #app #mainNav button {min-height:72px!important;padding:6px 4px!important;gap:4px!important;font-size:11px!important;box-shadow:var(--forge-ti-shadow)!important}
 body:not(.forge-ux-coach) #app #mainNav button svg {width:23px!important;height:23px!important;min-width:23px!important}
 @media(max-width:340px){html:root body.forge-ux-coach #app #mainNav.forge-admin-home{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
@@ -32956,7 +32997,7 @@ html body.forge-ux-coach #f29Cover.forge-cover-expanded,html body.forge-brand-ho
 html body.forge-ux-coach #f29Cover.forge-cover-expanded>img,html body.forge-brand-home #f29Cover.forge-cover-expanded>img {height:auto!important;max-height:none!important;object-fit:contain!important}
 html body #f29Cover[hidden] {display:none!important}
 html body.forge-brand-home #forgeCoverToggle {position:absolute;bottom:3px;right:3px;width:auto!important;min-height:44px!important;margin:0!important;padding:3px 8px!important;background:#101014e8!important;color:var(--gold)!important;border:1px solid var(--line)!important;font-size:11px}
-html body.forge-brand-home #app #mainNav button,html body.forge-brand-home #forgeCoachQuick button {transition:none!important;animation:none!important;touch-action:manipulation;}
+html body.forge-brand-home #app #mainNav button,html body.forge-brand-home #forgeCoachQuick button {transition:none!important;animation:none!important;touch-action:manipulation;box-shadow:var(--forge-ti-shadow)!important}
 @media(max-width:350px){html body.forge-brand-home #forgeBrandHeader{gap:4px;padding-inline:6px!important}html body.forge-brand-home #forgeBrandHeader>img{height:110px!important;max-height:110px!important}}
 @media(prefers-reduced-motion:reduce){html body #forgeBrandHeader,html body #f29Cover,html body #f29Cover img{transition:none!important;animation:none!important}}
 </style>
@@ -33346,7 +33387,7 @@ document.querySelectorAll(rowSelector).forEach(n=>pending.add(n));flush();
 <style id="forge-consolidated-20261210-4">
 #forgeDailyConsolidated .fd-score-area{display:none!important}.forge-wellness-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.forge-wellness-choices button{min-height:44px;font-size:12px!important;margin:0!important;padding:4px 2px!important;white-space:normal!important;background:#22242a;color:#e5ca87;border:1px solid #625033}.forge-wellness-choices button[aria-pressed=true]{background:#e5c573!important;color:#141414!important}.forge-trophy{background:linear-gradient(130deg,#23201b,#16171c)!important;border-color:#76603b!important}.forge-trophy-won{border-color:#e5c573!important}.forge-trophy progress{accent-color:#e5c573}
 html body.forge-ux-coach #forgeCoachQuick{display:none!important}
-html body.forge-ux-coach #app #mainNav.forge-admin-home button[data-section="Allenamento"]{grid-column:span 2;min-height:48px!important;}
+html body.forge-ux-coach #app #mainNav.forge-admin-home button[data-section="Allenamento"]{grid-column:span 2;min-height:48px!important;border-color:#c4a260!important}
 #forgeHomeWellness{grid-column:1/-1;order:8;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0 5px}#forgeHomeWellness button{min-height:44px!important;margin:0!important;grid-column:auto!important}#mainNav:not(.forge-admin-home) #forgeHomeWellness{display:none!important}
 #sectionContent .forge-directory-list .forge-directory-email{display:none!important}#sectionContent .forge-directory-list .f31-package[hidden]{display:none!important}#sectionContent .forge-directory-list .f30-client{cursor:pointer}html body.forge-ux-coach #sectionContent .forge-directory-list .f30-client>button{font-size:23px!important;background:transparent!important;border-color:transparent!important;color:var(--gold)!important;box-shadow:none!important}
 #sectionContent .forge-directory-list .f57-list,#sectionContent .forge-directory-list .f56-list-status{font-weight:600!important}
@@ -33379,48 +33420,48 @@ function queue(){if(!queued){queued=true;requestAnimationFrame(update);}}new Mut
 <style id="forge-dashboard-premium-20261210">
 /* Isolated coach dashboard: all module elements and original handlers retained. */
 #forgeMoreTitle {display:none!important}
-html body.forge-ux-coach #app .forge-ux-dashboard {border-radius:20px!important;padding:12px!important;margin:6px 0!important;scroll-margin-top:8px;}
-html body.forge-ux-coach #app .forge-ux-dashboard #forgeHomeTitle,html body.forge-ux-coach #app .forge-ux-dashboard #forgeMoreTitle {font-size:21px!important;letter-spacing:-.55px!important;line-height:1.2!important;margin:0 0 9px!important;font-weight:750!important;}
-html body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #forgeHomeTitle {display:none!important;}
-html body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #forgeMoreTitle {display:block!important;}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;align-items:stretch!important}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button {grid-column:auto!important;min-height:51px!important;padding:8px 7px!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;text-align:left!important;gap:7px!important;border-radius:12px!important;font-size:12px!important;font-weight:650!important;line-height:1.18!important;letter-spacing:0!important;touch-action:manipulation;}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button svg {width:20px!important;height:20px!important;min-width:20px!important;color:#e0bb76!important;flex:none!important}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:not(:has(svg))[data-f79-icon]::before {font-size:20px!important;min-width:20px;text-align:center;color:#e0bb76!important}
+html body.forge-ux-coach #app .card.forge-ux-dashboard {background:var(--forge-ti-panel)!important;border:1px solid var(--forge-ti-border)!important;border-radius:20px!important;padding:12px!important;margin:6px 0!important;box-shadow:var(--forge-ti-card-shadow)!important;scroll-margin-top:8px}
+html body.forge-ux-coach #app .forge-ux-dashboard #forgeHomeTitle,html body.forge-ux-coach #app .forge-ux-dashboard #forgeMoreTitle {font-size:21px!important;letter-spacing:-.55px!important;line-height:1.2!important;color:#f6f1e8!important;margin:0 0 9px!important;font-weight:750!important}
+html body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #forgeHomeTitle {display:none!important}
+html body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #forgeMoreTitle {display:block!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;align-items:stretch!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button {grid-column:auto!important;min-height:51px!important;padding:8px 7px!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;text-align:left!important;gap:7px!important;border-radius:12px!important;border:1px solid var(--forge-ti-border)!important;background:var(--forge-ti-button)!important;color:#f5f2ee!important;font-size:12px!important;font-weight:650!important;line-height:1.18!important;box-shadow:var(--forge-ti-shadow)!important;letter-spacing:0!important;touch-action:manipulation}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button svg {width:20px!important;height:20px!important;min-width:20px!important;color:var(--gold)!important;flex:none!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:not(:has(svg))[data-f79-icon]::before {font-size:20px!important;min-width:20px;text-align:center;color:var(--gold)!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button span {color:inherit!important;min-width:0}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:focus-visible {outline:2px solid #e8c680!important;outline-offset:1px!important}
-
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:active {background:var(--forge-ti-feature)!important;box-shadow:inset 0 2px 4px #0008!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:is([hidden],.hidden,.f50-locked,[data-f58-hide="1"],[data-f64-visible="0"]) {display:none!important}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > .forge-home-area {grid-column:1/-1!important;border:0!important;padding:5px 1px 1px!important;margin:5px 0 0!important;min-height:0!important;color:#d9b677!important;font-size:12px!important;letter-spacing:.65px!important;text-transform:uppercase;font-weight:750!important;line-height:1.3!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > .forge-home-area {grid-column:1/-1!important;border:0!important;padding:5px 1px 1px!important;margin:5px 0 0!important;min-height:0!important;color:var(--gold)!important;font-size:12px!important;letter-spacing:.65px!important;text-transform:uppercase;font-weight:750!important;line-height:1.3!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > .forge-home-area small {display:none!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > h3[data-forge-area="coaching"] {order:1!important;margin-top:0!important}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-forge-area="coaching"],html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > :is(#forgeV30Clients,#forgeV30Chat) {order:2!important;}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-forge-area="coaching"],html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > :is(#forgeV30Clients,#forgeV30Chat) {order:2!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeV30Clients {order:1!important}
 /* Heading stays first: clients start at order 2, others at 3. */
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > h3[data-forge-area="coaching"] {order:0!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > h3[data-forge-area="personal"] {order:10!important}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-forge-area="personal"] {order:13!important;}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-section="Allenamento"] {order:11!important;}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-section="Forge Nutrition"] {order:12!important;}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-forge-area="personal"] {order:13!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-section="Allenamento"] {order:11!important;background:var(--forge-ti-feature)!important;border-color:var(--forge-ti-border)!important;color:#f5e1b4!important}
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-section="Forge Nutrition"] {order:12!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness {grid-column:1/-1!important;order:21!important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important;margin:0!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeWellnessHeading {order:20!important}
-
+html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness button {background:var(--forge-ti-feature)!important;border-color:var(--forge-ti-border)!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness button::before,html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness button::after {display:none!important;content:none!important}
 /* Home = coach and personal. The other tab contains every other original module, including future unclassified entries. */
 html:root body.forge-ux-coach #app .forge-ux-dashboard:not([data-forge-dashboard-view="more"]) #mainNav.forge-admin-home > button:not([data-forge-area="personal"]):not([data-forge-area="coaching"]):not(#forgeV30Clients):not(#forgeV30Chat),
 html:root body.forge-ux-coach #app .forge-ux-dashboard:not([data-forge-dashboard-view="more"]) #mainNav.forge-admin-home > button:is([data-section="Video esercizi"],[data-section="Forge Studio"],[data-section="Profilo"]),
-html:root body.forge-ux-coach #app .forge-ux-dashboard:not([data-forge-dashboard-view="more"]) #mainNav.forge-admin-home > h3:is([data-forge-area="business"],[data-forge-area="tools"]) {display:none!important;}
+html:root body.forge-ux-coach #app .forge-ux-dashboard:not([data-forge-dashboard-view="more"]) #mainNav.forge-admin-home > h3:is([data-forge-area="business"],[data-forge-area="tools"]) {display:none!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > :is(h3[data-forge-area="coaching"],h3[data-forge-area="personal"],#forgeHomeWellness,#forgeWellnessHeading,#forgeV30Clients,#forgeV30Chat),
-html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button:is([data-forge-area="coaching"],[data-forge-area="personal"]):not([data-section="Video esercizi"]):not([data-section="Forge Studio"]):not([data-section="Profilo"]) {display:none!important;}
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button:is([data-forge-area="coaching"],[data-forge-area="personal"]):not([data-section="Video esercizi"]):not([data-section="Forge Studio"]):not([data-section="Profilo"]) {display:none!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > h3[data-forge-area="business"] {order:0!important;margin-top:0!important}
-html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button {order:1!important;min-height:57px!important;}
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button {order:1!important;min-height:57px!important}
 html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > h3[data-forge-area="tools"] {order:2!important}
-html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button:is([data-section="Video esercizi"],[data-section="Forge Studio"],[data-section="Profilo"]) {order:3!important;}
+html:root body.forge-ux-coach #app .forge-ux-dashboard[data-forge-dashboard-view="more"] #mainNav.forge-admin-home > button:is([data-section="Video esercizi"],[data-section="Forge Studio"],[data-section="Profilo"]) {order:3!important}
 /* Existing Daily entry stays as fallback when the two shortcuts are unavailable. */
 html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home:has(> #forgeHomeWellness:not([hidden]):not(.hidden) > button:first-child:not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]):not(:disabled)):has(> #forgeHomeWellness > button:nth-child(2):not([hidden]):not(.hidden):not(.f50-locked):not([data-f58-hide="1"]):not([data-f64-visible="0"]):not(:disabled)) > #forgeDailyNav.forge-home-daily-original {display:none!important}
 html body.forge-ux-coach:not(.forge-ux-section-open):has(.forge-ux-dashboard[data-forge-dashboard-view="more"]) #app>.f29-home {display:none!important}
-html body.forge-ux-coach #forgeUxNav {padding-inline:8px!important;}
-
+html body.forge-ux-coach #forgeUxNav {background:linear-gradient(180deg,#201d17,#08090b)!important;border-top:1px solid var(--forge-ti-border)!important;box-shadow:0 -4px 10px #0007!important;padding-inline:8px!important}
+html body.forge-ux-coach #forgeUxNav button[aria-current="page"] {background:var(--forge-ti-feature)!important;border-color:var(--forge-ti-border)!important;color:var(--gold)!important;box-shadow:var(--forge-ti-card-shadow)!important}
 @media(max-width:350px){html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button {font-size:11px!important;gap:5px!important;padding-inline:5px!important}}
 </style>
 <style id="forge-release-20261212">#calendarDays[hidden],#forgeV83ClientProposals[hidden]{display:none!important}.forge-v83-proposals,.forge-push-panel{border:1px solid #665331;border-radius:12px;padding:10px;margin:8px 0;background:#19191d}.forge-v83-request{padding:8px;border-top:1px solid #665331}.forge-v83-request p{margin:5px 0;font-size:13px}.forge-v83-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.forge-v83-actions button,.forge-push-panel button{min-height:44px;margin:4px 0}.forge-push-panel small{line-height:1.35}.forge-push-panel strong{font-size:14px}#mainNav:not(.forge-admin-home) #forgeHomeClientArchive{display:none!important}</style>
@@ -33704,32 +33745,41 @@ mount();
     });
   }
 
-  // Watch only the bell, notification panel, and original push control.
-  // Ignore mutations caused by the mirror itself, including its text and disabled state.
-  const detailObserver = new MutationObserver(function (records) {
-    const controls = get('forgePushBellControlsV2');
-    if (records.some(r => !controls || !controls.contains(r.target))) schedule();
+  const observer = new MutationObserver(function (records) {
+    const home = get('forgePushHome');
+    const panel = get('forgeV61Notifications');
+    const bell = get('forgeV61Bell');
+
+    if (home !== previousHome ||
+        panel !== previousPanel) {
+      schedule();
+      return;
+    }
+
+    for (const record of records) {
+      const target = record.target;
+
+      if (home?.contains(target) ||
+          panel?.contains(target) ||
+          target === bell) {
+        schedule();
+        break;
+      }
+    }
   });
-  let observedHome = null, observedPanel = null, observedBell = null;
-  function bindSurfaces() {
-    const home = get('forgePushHome'), panel = get('forgeV61Notifications'), bell = get('forgeV61Bell');
-    if (home === observedHome && panel === observedPanel && bell === observedBell) return;
-    detailObserver.disconnect();
-    observedHome = home; observedPanel = panel; observedBell = bell;
-    const opts = {childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['style','hidden','disabled','data-enabled']};
-    if (home) detailObserver.observe(home,opts);
-    if (panel) detailObserver.observe(panel,opts);
-    if (bell) detailObserver.observe(bell,{attributes:true,attributeFilter:['style','hidden']});
-    schedule();
-  }
-  const hostObserver = new MutationObserver(bindSurfaces);
-  const navHost = get('mainNav')?.parentElement;
-  const app = get('app');
-  if (navHost) hostObserver.observe(navHost,{childList:true});
-  if (app) hostObserver.observe(app,{attributes:true,attributeFilter:['class'],childList:true});
-  // Bell and panel are created by V61 before this block. Watch their direct parent for relocation.
-  hostObserver.observe(document.body,{childList:true});
-  bindSurfaces();
+
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: [
+      'style',
+      'hidden',
+      'disabled',
+      'data-enabled'
+    ]
+  });
 
   window.addEventListener('focus', schedule);
   document.addEventListener('visibilitychange', schedule);
@@ -33740,64 +33790,5 @@ mount();
 </script>
 
 <!-- FORGE PUSH INTERFACE V2 - END -->
-
-<style id="forge-titanium-3d-final-20261213">
-/* One surface theme. Studio may still explicitly personalize the palette. No layout or access rules here. */
-:root {
-  color-scheme:dark;
-  --forge-ti-surface:linear-gradient(145deg,#292b30 0%,#17181b 43%,#0b0c0e 79%,#151619 100%);
-  --forge-ti-panel:linear-gradient(150deg,#1d1e22 0%,#111215 50%,#0a0b0d 100%);
-  --forge-ti-edge:color-mix(in srgb,var(--gold,#e9c675) 68%,#24211a);
-  --forge-ti-rim:color-mix(in srgb,var(--gold,#e9c675) 38%,transparent);
-  --forge-ti-depth:inset 0 1px 0 #ffffff17,inset 0 -2px 0 #0009,0 3px 0 #0009,0 5px 8px #0005;
-  --forge-ti-highlight:linear-gradient(145deg,#382f20,#211d16 46%,#101012 85%);
-}
-html {background-color:var(--bg,#08090b);}
-body {background-color:var(--bg,#08090b)!important;background-image:none;color:#f5f5f5;}
-/* Explicitly saved Studio wallpaper is still supported; it is not part of the default theme. */
-html[data-forge-full80="1"] body {background-image:var(--forge-wall80)!important;background-attachment:scroll!important;}
-html body #forgeBrandHeader {background:#000!important;border-bottom-color:var(--forge-ti-edge,#a68a50)!important;}
-html body #app > .card:not(.f27-cover),html body #app .forge-ux-dashboard,html body #app > .f29-home,
-html body :is(#auth,#forgot,#reset,#pending,#loading) {
-  background:var(--forge-ti-panel)!important;border-color:var(--forge-ti-rim,#59492f)!important;
-  box-shadow:inset 0 1px 0 #ffffff0e,0 3px 9px #0005!important;
-}
-html body #app #sectionCard {border-color:var(--forge-ti-rim,#59492f)!important;}
-html:root body #app #mainNav button,
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button {
-  background:var(--forge-ti-surface)!important;
-  border:1px solid var(--forge-ti-edge,#a68a50)!important;
-  color:#f5f1e8!important;
-  box-shadow:var(--forge-ti-depth)!important;
-  text-shadow:none!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
-  touch-action:manipulation;transition:none!important;animation:none!important;
-}
-html:root body #app #mainNav button svg,
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button svg,
-html:root body #app #mainNav button:not(:has(svg))[data-f79-icon]::before {
- color:var(--gold,#e9c675)!important;
-}
-html:root body #app #mainNav button span {color:inherit!important;}
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > button[data-section="Allenamento"],
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home > #forgeHomeWellness button {
- background:var(--forge-ti-highlight)!important;border-color:var(--gold,#e9c675)!important;color:#f9e8bc!important;
-}
-html:root body #app #mainNav button:active,
-html:root body.forge-ux-coach #app .forge-ux-dashboard #mainNav.forge-admin-home button:active {
- box-shadow:inset 0 2px 5px #000a!important;transform:none!important;
-}
-html:root body #app #mainNav button:focus-visible {outline:2px solid var(--gold,#e9c675)!important;outline-offset:1px;}
-html:root body #app #mainNav button:disabled {opacity:.5!important;}
-/* Keep the Luxury 3D toggle useful without adding a separate competing theme. */
-html[data-forge-luxury79="1"] {--forge-ti-depth:inset 0 1px 0 #ffffff24,inset 0 -3px 0 #000a,0 3px 0 #59421e,0 6px 9px #0006;}
-html body.forge-ux-coach #app .forge-ux-dashboard :is(#forgeHomeTitle,#forgeMoreTitle) {color:var(--gold,#e9c675)!important;}
-html body.forge-ux-coach #forgeUxNav {background:#101113!important;border-top:1px solid var(--forge-ti-edge,#a68a50)!important;box-shadow:none!important;}
-html body.forge-ux-coach #forgeUxNav button[aria-current="page"] {background:var(--forge-ti-highlight)!important;border-color:var(--forge-ti-edge,#a68a50)!important;color:var(--gold,#e9c675)!important;}
-html body #forgeV61Bell,html body #forgeBrandHeader>.f29-settings {background:var(--forge-ti-surface)!important;color:var(--gold,#e9c675)!important;border-color:var(--forge-ti-edge,#a68a50)!important;}
-html body #forgeV61Notifications {background:var(--bg,#08090b)!important;}
-html body #forgeV61Notifications #forgePushBellControlsV2 {background:var(--forge-ti-panel)!important;border-color:var(--forge-ti-rim,#59492f)!important;}
-html body #forgePushBellControlsV2 button {min-height:44px!important;touch-action:manipulation;}
-@media (prefers-reduced-motion:reduce) {html:root body #app #mainNav button {transition:none!important;animation:none!important;}}
-</style>
 </body>
 </html>
