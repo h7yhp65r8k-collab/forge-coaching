@@ -33790,5 +33790,497 @@ mount();
 </script>
 
 <!-- FORGE PUSH INTERFACE V2 - END -->
+
+<!-- FORGE PERSONAL ARCHIVE SHARE V1 - START -->
+<script>
+(() => {
+  'use strict';
+
+  if (window.forgePersonalArchiveShareV1) return;
+  window.forgePersonalArchiveShareV1 = true;
+
+  const root = '[data-forge-archive="personal"]';
+  const cardSel = '.forge-protocol-card';
+  const message = e => e?.message || String(e);
+
+  async function rpc(c, name, args = {}) {
+    const r = await c.rpc(name, args);
+    if (r.error) throw r.error;
+    return r.data;
+  }
+
+  async function page(build) {
+    const out = [];
+    for (let i = 0; ; i += 500) {
+      const r = await build().range(i, i + 499);
+      if (r.error) throw r.error;
+      out.push(...(r.data || []));
+      if ((r.data || []).length < 500) return out;
+    }
+  }
+
+  function el(parent, tag, text) {
+    const n = document.createElement(tag);
+    if (text !== undefined) n.textContent = text;
+    parent.append(n);
+    return n;
+  }
+
+  async function open(card) {
+
+    if (document.getElementById(
+      'forge-personal-share-dialog-v1'
+    )) return;
+
+    const c = window.forgeSupabase;
+
+    if (!c) throw Error(
+      'Connessione non disponibile.'
+    );
+
+    const u = await c.auth.getUser();
+
+    if (u.error || !u.data?.user)
+      throw Error('Accedi nuovamente.');
+
+    const uid = u.data.user.id;
+
+    const title = card.querySelector(
+      '.forge-protocol-heading h3'
+    )?.textContent;
+
+    const sub = card.querySelector(
+      '.forge-protocol-heading small'
+    )?.textContent;
+
+    const type = sub === 'Bozza personale'
+      ? 'draft' : 'program';
+
+    const status = type === 'draft'
+      ? 'draft'
+      : ({Attiva:'active', Bozza:'draft'})[sub];
+
+    if (!title || !status)
+      throw Error('Scheda non riconosciuta.');
+
+    const matches = await page(() =>
+      c.rpc('forge_archive_program_list_v1')
+        .eq('archive_scope','personal')
+        .eq('entry_type',type)
+        .eq('title',title)
+        .eq('status',status)
+        .order('entry_id')
+    );
+
+    const source = matches.filter(x =>
+      type === 'draft'
+        ? !x.client_id || x.client_id === uid
+        : x.client_id === uid
+    );
+
+    if (source.length !== 1 || !card.isConnected)
+      throw Error(
+        'Scheda non identificabile in modo univoco. Rinomina eventuali omonime e riapri l’archivio.'
+      );
+
+    const entry = source[0];
+
+    const access = await page(() =>
+      c.from('account_access')
+        .select('user_id')
+        .eq('status','approved')
+        .neq('user_id',uid)
+        .order('user_id')
+    );
+
+    const ids = [...new Set(
+      access.map(x => x.user_id)
+    )];
+
+    const clients = [];
+
+    for (let i=0; i<ids.length; i+=200) {
+
+      const r = await c.from('profiles')
+        .select('id,full_name')
+        .in('id',ids.slice(i,i+200));
+
+      if (r.error) throw r.error;
+
+      clients.push(...(r.data || [])
+        .filter(p => p.full_name?.trim()));
+    }
+
+    clients.sort((a,b) =>
+      a.full_name.localeCompare(b.full_name,'it')
+    );
+
+    if (!clients.length)
+      throw Error('Nessun cliente approvato.');
+
+    if (!card.isConnected ||
+        document.getElementById(
+          'forge-personal-share-dialog-v1'
+        )) return;
+
+    const d = el(document.body,'dialog');
+
+    d.id = 'forge-personal-share-dialog-v1';
+
+    d.setAttribute(
+      'aria-label','Assegna a cliente'
+    );
+
+    d.style.cssText =
+      'box-sizing:border-box;' +
+      'width:min(94vw,480px);' +
+      'max-height:85dvh;' +
+      'overflow:auto;' +
+      'padding:16px;' +
+      'border:1px solid currentColor;' +
+      'border-radius:12px;' +
+      'background:var(--bg,#17181c);' +
+      'color:var(--text,#f5f5f5);';
+
+    let busy = false;
+
+    d.addEventListener('cancel',e => {
+      if(busy) e.preventDefault();
+    });
+
+    d.addEventListener(
+      'close',() => d.remove(),{once:true}
+    );
+
+    el(d,'h3','Assegna a cliente');
+    el(d,'p',title);
+
+    const search = el(d,'input');
+    search.type = 'search';
+    search.placeholder = 'Cerca cliente';
+    search.setAttribute('aria-label','Cerca cliente');
+
+    const list = el(d,'div');
+    const choices = [];
+
+    for (const p of clients) {
+
+      const label = el(list,'label');
+
+      label.style.cssText =
+        'display:flex;align-items:center;' +
+        'gap:10px;padding:8px 0';
+
+      const cb = el(label,'input');
+
+      cb.type = 'checkbox';
+      cb.value = p.id;
+
+      cb.style.cssText =
+        'width:20px;min-width:20px;margin:0';
+
+      el(label,'span',p.full_name);
+
+      choices.push({
+        label,cb,name:p.full_name
+      });
+    }
+
+    search.oninput = () => {
+
+      const q = search.value
+        .toLocaleLowerCase('it').trim();
+
+      for(const x of choices) {
+        x.label.hidden = false;
+        x.label.style.display =
+          x.name.toLocaleLowerCase('it')
+          .includes(q) ? 'flex' : 'none';
+      }
+    };
+
+    let weeks;
+
+    if(type === 'draft') {
+
+      const l = el(
+        d,'label','Durata in settimane'
+      );
+
+      weeks = el(l,'input');
+      weeks.type = 'number';
+      weeks.min = '1';
+      weeks.max = '104';
+      weeks.value = '6';
+    }
+
+    const activeLabel = el(d,'label');
+    const active = el(activeLabel,'input');
+
+    active.type = 'checkbox';
+    active.checked = true;
+    active.style.width = '20px';
+
+    el(activeLabel,'span',' Attiva subito');
+
+    const date = el(
+      el(d,'label','Data di inizio'),'input'
+    );
+
+    date.type = 'date';
+
+    date.value = new Intl.DateTimeFormat(
+      'sv-SE',{
+        timeZone:'Europe/Rome',
+        year:'numeric',
+        month:'2-digit',
+        day:'2-digit'
+      }
+    ).format(new Date());
+
+    active.onchange = () => {
+      date.disabled = !active.checked;
+    };
+
+    el(d,'p',
+      'Se il cliente ha già una scheda attiva, togli la spunta per salvare senza attivare. L’originale resta nel tuo archivio.'
+    );
+
+    const state = el(d,'p');
+    state.setAttribute('role','status');
+
+    const save = el(
+      d,'button','Conferma assegnazione'
+    );
+
+    save.type = 'button';
+
+    const cancel = el(d,'button','Annulla');
+
+    cancel.type = 'button';
+    cancel.className = 'secondary';
+    cancel.onclick = () => d.close();
+
+    save.onclick = async () => {
+
+      if(busy) return;
+
+      const selected = choices
+        .filter(x => x.cb.checked)
+        .map(x => x.cb.value);
+
+      const duration = weeks
+        ? Number(weeks.value) : 6;
+
+      if(!selected.length ||
+         selected.length > 100 ||
+         !Number.isInteger(duration) ||
+         duration < 1 ||
+         duration > 104 ||
+         (active.checked && !date.value)) {
+
+        state.textContent =
+          'Verifica clienti, durata e data.';
+        return;
+      }
+
+      if(!confirm(
+        'Assegnare una copia a ' +
+        selected.length + ' cliente/i?'
+      )) return;
+
+      const activate = active.checked;
+      const start = date.value || null;
+
+      const controls = [
+        ...d.querySelectorAll('button,input')
+      ];
+
+      const before = controls.map(n => n.disabled);
+
+      busy = true;
+
+      controls.forEach(n => n.disabled = true);
+
+      state.textContent =
+        'Assegnazione in corso…';
+
+      let result;
+
+      try {
+
+        const check = await c.rpc(
+          'forge_archive_program_list_v1'
+        )
+        .eq('entry_id',entry.entry_id)
+        .eq('entry_type',type)
+        .eq('archive_scope','personal');
+
+        if(check.error) throw check.error;
+
+        if(check.data?.length !== 1 ||
+           check.data[0].updated_at !== entry.updated_at ||
+           check.data[0].title !== entry.title ||
+           check.data[0].status !== entry.status) {
+
+          throw Error(
+            'Scheda modificata: riapri l’archivio.'
+          );
+        }
+
+        result = await rpc(
+          c,
+          'forge_assign_personal_archive_v1',
+          {
+            p_entry_id:entry.entry_id,
+            p_entry_type:type,
+            p_client_ids:selected,
+            p_activate:activate,
+            p_start_date:start,
+            p_duration_weeks:duration
+          }
+        );
+
+        if(!result?.success ||
+           !Array.isArray(result.assignments) ||
+           result.assignments.length !== selected.length) {
+
+          throw Error(
+            'Assegnazione non confermata.'
+          );
+        }
+
+      } catch(e) {
+
+        state.textContent = message(e);
+        return;
+
+      } finally {
+
+        busy = false;
+
+        controls.forEach(
+          (n,i) => n.disabled = before[i]
+        );
+      }
+
+      d.close();
+
+      alert(
+        'Assegnazione confermata: ' +
+        result.assignments.length +
+        '. Originale conservato.'
+      );
+
+      try {
+
+        await window.forgeV71TrainingNodes
+          ?.loadPrograms?.();
+
+      } catch(e) {
+
+        console.warn(
+          'Forge: riaprire l’archivio',e
+        );
+      }
+    };
+
+    try {
+      d.showModal();
+    } catch(e) {
+      d.remove();
+      throw e;
+    }
+  }
+
+  function mount() {
+
+    for(const card of document.querySelectorAll(
+      root + ' ' + cardSel
+    )) {
+
+      const primary = card.querySelector(
+        '.forge-protocol-primary'
+      );
+
+      if(!primary ||
+         [...primary.querySelectorAll('button')]
+         .some(b =>
+           b.textContent.trim() ===
+           'Assegna a cliente'
+         )) continue;
+
+      const sub = card.querySelector(
+        '.forge-protocol-heading small'
+      )?.textContent;
+
+      if(![
+        'Bozza personale','Bozza','Attiva'
+      ].includes(sub)) continue;
+
+      const b = el(
+        primary,'button','Assegna a cliente'
+      );
+
+      b.type = 'button';
+      b.style.gridColumn = '1 / -1';
+
+      b.onclick = async () => {
+
+        b.disabled = true;
+
+        try {
+          await open(card);
+        } catch(e) {
+          alert(message(e));
+        } finally {
+          b.disabled = false;
+        }
+      };
+    }
+  }
+
+  let scheduled = false;
+
+  const schedule = () => {
+
+    if(scheduled) return;
+    scheduled = true;
+
+    requestAnimationFrame(() => {
+      scheduled = false;
+      mount();
+    });
+  };
+
+  const observer = new MutationObserver(records => {
+
+    if(records.some(r =>
+      [...r.addedNodes].some(n =>
+        n.nodeType === 1 &&
+        (
+          n.matches(root + ', ' + cardSel) ||
+          n.querySelector(root)
+        )
+      ) ||
+      (
+        r.target.nodeType === 1 &&
+        r.target.closest(root) &&
+        r.addedNodes.length
+      )
+    )) schedule();
+
+  });
+
+  observer.observe(document.body,{
+    childList:true,
+    subtree:true
+  });
+
+  schedule();
+
+})();
+</script>
+<!-- FORGE PERSONAL ARCHIVE SHARE V1 - END -->
 </body>
 </html>
