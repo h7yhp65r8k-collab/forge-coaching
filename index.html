@@ -33547,5 +33547,247 @@ mount();
 <style id="forge-client-archive-20261212-3">
 .forge-client-program-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.forge-client-program-actions button{flex:1;min-width:100px;margin:0!important}.forge-client-program-actions button:last-child{color:#ffb5b5!important}#forgeTrainingV12 details[data-forge-client-archive]>summary{cursor:pointer;color:var(--gold,#e9c675);font-weight:700;padding:8px 0}
 </style>
+
+<!-- FORGE PUSH INTERFACE V2 - START -->
+
+<style id="forge-push-interface-v2">
+
+#forgePushHome[data-forge-bell-managed="1"] {
+  display: none !important;
+}
+
+#forgeV61Notifications #forgePushBellControlsV2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  margin: 12px 0;
+  background: #191a1f;
+  border: 1px solid #59492f;
+  border-radius: 12px;
+}
+
+#forgePushBellControlsV2 .fpb-info {
+  flex: 1;
+  min-width: 120px;
+}
+
+#forgePushBellControlsV2 strong {
+  color: #e9c675;
+  font-size: 13px;
+}
+
+#forgePushBellControlsV2 small {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #aaa;
+}
+
+#forgePushBellControlsV2[data-enabled="1"] small {
+  color: #75d69a;
+}
+
+#forgePushBellControlsV2 button {
+  width: auto !important;
+  min-height: 36px;
+  margin: 0 !important;
+  padding: 8px 12px !important;
+  background: #222126;
+  border: 1px solid #8a7348;
+  border-radius: 9px;
+  color: #e9c675;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#forgePushBellControlsV2 button:disabled {
+  opacity: .5;
+}
+
+</style>
+
+<script>
+(function () {
+  'use strict';
+
+  if (window.__forgePushBellInterfaceV2) return;
+  window.__forgePushBellInterfaceV2 = true;
+
+  let queued = false;
+  let previousHome = null;
+  let previousPanel = null;
+
+  const get = id => document.getElementById(id);
+
+  function createControls() {
+    const row = document.createElement('div');
+    row.id = 'forgePushBellControlsV2';
+
+    const info = document.createElement('div');
+    info.className = 'fpb-info';
+
+    const title = document.createElement('strong');
+    title.textContent = 'Notifiche push';
+
+    const status = document.createElement('small');
+    status.setAttribute('aria-live', 'polite');
+
+    const button = document.createElement('button');
+    button.type = 'button';
+
+    button.addEventListener('click', function () {
+      const original = get('forgePushHome')
+        ?.querySelector('button');
+
+      if (!original || original.disabled) return;
+
+      // Riutilizza il comando push originale.
+      original.click();
+      schedule();
+    });
+
+    info.append(title, status);
+    row.append(info, button);
+
+    return row;
+  }
+
+  function sync() {
+    const home = get('forgePushHome');
+    const panel = get('forgeV61Notifications');
+    const bell = get('forgeV61Bell');
+
+    previousHome = home;
+    previousPanel = panel;
+
+    const originalButton = home?.querySelector('button');
+    const originalStatus = home?.querySelector('small');
+
+    let controls = get('forgePushBellControlsV2');
+
+    // Mantiene il comportamento originale
+    // se i componenti richiesti non sono disponibili.
+    if (!home || !panel || !bell ||
+        !originalButton || !originalStatus ||
+        bell.hidden || bell.style.display === 'none') {
+
+      home?.removeAttribute('data-forge-bell-managed');
+      controls?.remove();
+      return;
+    }
+
+    // Nasconde soltanto il riquadro della dashboard.
+    if (home.dataset.forgeBellManaged !== '1') {
+      home.dataset.forgeBellManaged = '1';
+    }
+
+    if (panel.style.display === 'none') {
+      controls?.remove();
+      return;
+    }
+
+    if (!controls) {
+      // Non interferisce con il caricamento
+      // e il rendering delle notifiche.
+      if (panel.children.length < 3) return;
+      if (panel.firstElementChild?.tagName !== 'H2') {
+        return;
+      }
+
+      controls = createControls();
+
+      panel.insertBefore(
+        controls,
+        panel.children[2]
+      );
+    }
+
+    const status = controls.querySelector('small');
+    const button = controls.querySelector('button');
+
+    const enabled = originalButton.dataset.enabled === '1';
+
+    const label = enabled ? 'Disattiva' : 'Attiva';
+    const message = originalStatus.textContent;
+
+    if (status.textContent !== message) {
+      status.textContent = message;
+    }
+
+    if (button.textContent !== label) {
+      button.textContent = label;
+    }
+
+    if (button.disabled !== originalButton.disabled) {
+      button.disabled = originalButton.disabled;
+    }
+
+    const state = enabled ? '1' : '0';
+
+    if (controls.dataset.enabled !== state) {
+      controls.dataset.enabled = state;
+    }
+  }
+
+  function schedule() {
+    if (queued) return;
+
+    queued = true;
+
+    requestAnimationFrame(function () {
+      queued = false;
+      sync();
+    });
+  }
+
+  const observer = new MutationObserver(function (records) {
+    const home = get('forgePushHome');
+    const panel = get('forgeV61Notifications');
+    const bell = get('forgeV61Bell');
+
+    if (home !== previousHome ||
+        panel !== previousPanel) {
+      schedule();
+      return;
+    }
+
+    for (const record of records) {
+      const target = record.target;
+
+      if (home?.contains(target) ||
+          panel?.contains(target) ||
+          target === bell) {
+        schedule();
+        break;
+      }
+    }
+  });
+
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: [
+      'style',
+      'hidden',
+      'disabled',
+      'data-enabled'
+    ]
+  });
+
+  window.addEventListener('focus', schedule);
+  document.addEventListener('visibilitychange', schedule);
+
+  schedule();
+
+})();
+</script>
+
+<!-- FORGE PUSH INTERFACE V2 - END -->
 </body>
 </html>
