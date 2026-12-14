@@ -34282,5 +34282,155 @@ mount();
 })();
 </script>
 <!-- FORGE PERSONAL ARCHIVE SHARE V1 - END -->
+
+<!-- FORGE PERSONAL USE V1 - START -->
+<script>
+(() => {
+  'use strict';
+  if (window.forgePersonalUseV1) return;
+  window.forgePersonalUseV1 = true;
+  const root = '[data-forge-archive="personal"]';
+  const cards = root + ' .forge-protocol-card';
+  let busy = false;
+  const msg = e => e?.message || String(e);
+  async function result(request) {
+    const r = await request;
+    if (r.error) throw r.error;
+    return r.data;
+  }
+  function todayRome() {
+    const p = new Intl.DateTimeFormat('en-GB', {
+      timeZone:'Europe/Rome', year:'numeric', month:'2-digit', day:'2-digit'
+    }).formatToParts(new Date());
+    const v = k => p.find(x => x.type === k).value;
+    return `${v('year')}-${v('month')}-${v('day')}`;
+  }
+  async function identity(c) {
+    const a = await c.auth.getUser();
+    if (a.error || !a.data?.user?.id) throw Error('Accedi nuovamente.');
+    return a.data.user.id;
+  }
+  async function use(card, button) {
+    if (busy) return;
+    busy = true;
+    button.disabled = true;
+    let committed = false;
+    try {
+      const c = window.forgeSupabase;
+      if (!c) throw Error('Connessione non disponibile.');
+      const uid = await identity(c);
+      if (await result(c.rpc('is_forge_admin')) !== true ||
+          await result(c.rpc('is_forge_approved')) !== true)
+        throw Error('Accesso riservato al coach approvato.');
+      const heading = card.querySelector('.forge-protocol-heading h3');
+      const subtitle = card.querySelector('.forge-protocol-heading small');
+      const title = heading?.textContent;
+      const sub = subtitle?.textContent;
+      const type = sub === 'Bozza personale' ? 'draft' : sub === 'Bozza' ? 'program' : null;
+      if (!title || !type || !card.isConnected || !card.closest(root))
+        throw Error('Scheda personale non riconosciuta. Riapri l’archivio.');
+      // Match the exact entry; never choose the first of several same-name entries.
+      const entries = await result(c.rpc('forge_archive_program_list_v1')
+        .eq('archive_scope','personal').eq('entry_type',type)
+        .eq('title',title).eq('status','draft').limit(2));
+      if (!Array.isArray(entries) || entries.length !== 1)
+        throw Error('Scheda non identificabile in modo univoco. Rinomina eventuali omonime e riapri l’archivio.');
+      const entry = entries[0];
+      if (!entry.entry_id || (type === 'program' ? entry.client_id !== uid : entry.client_id != null && entry.client_id !== uid))
+        throw Error('Destinazione personale non valida.');
+      let weeks = null;
+      if (type === 'draft') {
+        const value = prompt('Durata della scheda in settimane (1–104)', '6');
+        if (value === null) return;
+        weeks = Number(value.trim());
+        if (!Number.isInteger(weeks) || weeks < 1 || weeks > 104)
+          throw Error('Inserisci una durata da 1 a 104 settimane.');
+      }
+      if (!confirm('Attivare “' + title + '” come tua scheda personale? Nessuna scheda cliente verrà modificata.')) return;
+      if (await identity(c) !== uid || !card.isConnected || !card.closest(root) ||
+          heading.textContent !== title || subtitle.textContent !== sub)
+        throw Error('Account o scheda cambiati. Riapri l’archivio.');
+      const check = await result(c.rpc('forge_archive_program_list_v1')
+        .eq('entry_id',entry.entry_id).eq('entry_type',type)
+        .eq('archive_scope','personal').limit(2));
+      if (!Array.isArray(check) || check.length !== 1 || check[0].status !== 'draft' ||
+          check[0].title !== title || check[0].updated_at !== entry.updated_at ||
+          check[0].client_id !== entry.client_id)
+        throw Error('La scheda è stata modificata. Riapri l’archivio.');
+      // Same conflict rule as the existing archive publisher. Do not archive anything.
+      const active = await result(c.rpc('forge_personal_active_programs_v1')
+        .eq('owner_id',uid).limit(2));
+      if (!Array.isArray(active)) throw Error('Impossibile verificare le schede attive.');
+      if (active.some(p => type === 'draft' || p.id !== entry.entry_id))
+        throw Error('Esiste già una scheda personale attiva. Archiviala manualmente solo se vuoi sostituirla.');
+      if (await identity(c) !== uid) throw Error('Account cambiato. Riapri l’archivio.');
+      let id = entry.entry_id;
+      if (type === 'draft') {
+        const out = await result(c.rpc('forge_archive_publish_v3', {
+          p_draft_id:id, p_assign:false, p_activate:true,
+          p_duration_weeks:weeks, p_start_date:todayRome()
+        }));
+        if (!out?.success || out.archive_scope !== 'personal' || !out.archive_program_id)
+          throw Error('Pubblicazione non confermata. Controlla l’archivio prima di riprovare.');
+        id = out.archive_program_id;
+      } else {
+        const out = await result(c.rpc('forge_training_v7_activate_program', {
+          p_program_id:id, p_start_date:todayRome()
+        }));
+        if (out !== true) throw Error('Attivazione non confermata.');
+      }
+      committed = true;
+      button.textContent = 'Verifica attivazione…';
+      const verified = await result(c.rpc('forge_personal_active_programs_v1').eq('id',id).limit(2));
+      if (!Array.isArray(verified) || verified.length !== 1 ||
+          verified[0].id !== id || verified[0].client_id !== uid ||
+          verified[0].status !== 'active' || verified[0].is_template !== false ||
+          verified[0].archived_at != null)
+        throw Error('Risposta di Allenati non confermata.');
+      alert('Scheda personale attivata. La trovi in Allenati. Il protocollo rimane nell’archivio personale.');
+    } catch (e) {
+      alert(committed ? 'Operazione salvata, ma verifica finale non riuscita: ' + msg(e) + '. Riapri Allenati e controlla prima di riprovare.' : msg(e));
+    } finally {
+      busy = false;
+      if (committed) {
+        try { await window.forgeV71TrainingNodes?.loadPrograms?.(); }
+        catch(e) { console.warn('Forge: riaprire l’archivio personale',e); }
+        if (button.isConnected) { button.textContent = 'Riapri l’archivio per aggiornare'; button.disabled = true; }
+      } else if (button.isConnected) { button.disabled = false; }
+    }
+  }
+  function mount() {
+    for (const card of document.querySelectorAll(cards)) {
+      const primary = card.querySelector('.forge-protocol-primary');
+      const sub = card.querySelector('.forge-protocol-heading small')?.textContent;
+      if (!primary || !['Bozza personale','Bozza','Attiva'].includes(sub) ||
+          primary.querySelector('[data-forge-personal-use-v1]')) continue;
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.forgePersonalUseV1 = '1';
+      b.style.gridColumn = '1 / -1';
+      b.textContent = sub === 'Attiva' ? 'Scheda attiva' : 'Usa come mia scheda';
+      if (sub === 'Attiva') b.disabled = true;
+      else b.addEventListener('click', () => use(card,b));
+      const share = [...primary.querySelectorAll('button')].find(x => x.textContent.trim() === 'Assegna a cliente');
+      primary.insertBefore(b,share || null);
+    }
+  }
+  let scheduled = false;
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => { scheduled = false; mount(); });
+  }
+  const observer = new MutationObserver(records => {
+    if (records.some(r => r.addedNodes.length && (
+      (r.target.nodeType === 1 && r.target.closest(root)) ||
+      [...r.addedNodes].some(n => n.nodeType === 1 && (n.matches(root) || n.querySelector(root)))
+    ))) schedule();
+  });
+  observer.observe(document.body, {childList:true,subtree:true});
+  schedule();
+})();
+</script>
+<!-- FORGE PERSONAL USE V1 - END -->
 </body>
 </html>
