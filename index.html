@@ -32515,7 +32515,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.15.6';
+ const version='2026.12.15.9';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -34646,7 +34646,7 @@ function chart(parent,days,rows,key){
  const ticks=isSleep?[0,Math.round(max/3),Math.round(2*max/3),max]:[0,3,5,8,10];
  for(const t of [...new Set(ticks)]){const yy=y(t*scale);svg.append(S('line',{x1:L,x2:W-R,y1:yy,y2:yy,stroke:'#665331','stroke-dasharray':'4 5'}),S('text',{x:L-6,y:yy+4,'text-anchor':'end',fill:'#e5d7b6','font-size':10},isSleep?t+'h':moods[t]));}
  const indexes=days.length<=7?days.map((_,i)=>i):[0,Math.floor((days.length-1)/2),days.length-1];for(const i of indexes)svg.append(S('text',{x:x(i),y:H-11,'text-anchor':i===0?'start':i===days.length-1?'end':'middle',fill:'#c8b99a','font-size':10},days[i].slice(8)+'/'+days[i].slice(5,7)));
- let path='',prev=false;values.forEach((v,i)=>{if(v===null){prev=false;return;}path+=(prev?'L':'M')+x(i)+' '+y(v)+' ';prev=true;});svg.append(S('path',{d:path,fill:'none',stroke:'#e9c675','stroke-width':2.8,'stroke-linecap':'round','stroke-linejoin':'round'}));
+ let path='',prev=false;values.forEach((v,i)=>{if(v===null){prev=false;return;}path+=(prev?'L':'M')+x(i)+' '+y(v)+' ';prev=true;});let lastIndex=-1,gaps=0;values.forEach((v,i)=>{if(v===null)return;if(lastIndex>=0&&i-lastIndex>1){svg.append(S('line',{x1:x(lastIndex),y1:y(values[lastIndex]),x2:x(i),y2:y(v),stroke:'#d6b66c','stroke-width':1.8,'stroke-dasharray':'4 5','stroke-linecap':'round',opacity:'.8','aria-hidden':'true','pointer-events':'none'}));gaps++;}lastIndex=i;});svg.append(S('path',{d:path,fill:'none',stroke:'#e9c675','stroke-width':2.8,'stroke-linecap':'round','stroke-linejoin':'round'}));if(gaps)card.append(E('p','Tratteggio: giorni senza rilevazione, non valori stimati.','fpw-gap-note'));
  const detail=E('p','Tocca un punto per vedere il valore.','small');card.append(detail);values.forEach((v,i)=>{if(v===null)return;const point=S('circle',{cx:x(i),cy:y(v),r:days.length>30?2.5:4,fill:'#f7d780',stroke:'#533c13','stroke-width':1,tabindex:0,role:'button','aria-label':days[i]+' · '+(isSleep?sleepText(v):moods[v]??v)});const show=()=>{detail.textContent=days[i].slice(8)+'/'+days[i].slice(5,7)+' · '+(isSleep?sleepText(v):moods[v]??v)};point.addEventListener('click',show);point.addEventListener('focus',show);point.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show();}});svg.append(point);});
 }
 const historyHandlers=new WeakMap();
@@ -34688,41 +34688,84 @@ api.milestones=async(p,d,owner)=>{if(!permitted(owner))return;const box=E('div',
 <style id="forge-compare-1512-css">
 .fcmp{border:1px solid #a58749;border-radius:16px;padding:14px;margin:12px 0;background:linear-gradient(145deg,#191711,#101114);color:#f5ead4;min-width:0;box-sizing:border-box}.fcmp h3{margin:0 0 4px;color:#e8c77d}.fcmp .fcmp-sub{font-size:12px;color:#c5baa4;line-height:1.45;margin:7px 0 12px}.fcmp label{display:block;font-size:12px;color:#e5cc98;margin:8px 0}.fcmp select{display:block;width:100%;max-width:100%;box-sizing:border-box;font-size:14px;margin:5px 0 10px}.fcmp-hero{text-align:center;border-radius:12px;padding:12px;background:linear-gradient(140deg,#332817,#191611);border:1px solid #8e713a;margin:12px 0;display:grid;gap:4px}.fcmp-hero span{font-size:12px;color:#e6d5ae}.fcmp-hero strong{font-size:29px;font-weight:800;line-height:1.1;color:#f5d485}.fcmp-row{margin:12px 0}.fcmp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;font-size:12px}.fcmp-head strong{font-size:15px;white-space:nowrap;color:#f7e5b7}.fcmp-track{height:12px;background:#302d27;border-radius:8px;overflow:hidden;margin:6px 0 3px}.fcmp-track>div{height:100%;border-radius:8px}.fcmp-current{background:linear-gradient(90deg,#9f7131,#f5d684)}.fcmp-past{background:linear-gradient(90deg,#777a83,#c9cbd0)}.fcmp small{color:#c5baa4;font-size:11px}.fcmp button{min-height:44px}
 
+
+.fcmp .fmc-card{padding:12px;border:1px solid #80673c;border-radius:12px;margin:12px 0;background:#17171a;min-width:0}.fcmp .fmc-card h4{margin:0 0 8px;color:#edce87;font-size:17px}.fcmp .fmc-delta{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0;color:#e8c77d}.fcmp .fmc-delta strong{font-size:23px;font-variant-numeric:tabular-nums}.fcmp .fmc-delta span{font-size:12px;color:#d9c8a9}.fcmp .fmc-card .fcmp-head{display:flex;flex-direction:row;align-items:flex-end;justify-content:space-between;gap:6px}.fcmp .fmc-card .fcmp-head span{min-width:0}.fcmp .fmc-card .fcmp-head strong{font-size:14px;white-space:nowrap}.fcmp .fmc-card .fcmp-track{height:10px;background:#302d27;margin:6px 0 3px;border-radius:8px;overflow:hidden}.fcmp .fmc-card .fcmp-track>div{height:100%;border-radius:8px}.fcmp .fmc-card .fcmp-row{margin:10px 0;display:block;padding:0;border:0;background:transparent}
+.fcmp.fpw-compare .fmc-card .fcmp-track{display:block;height:10px;border:0;background:#302d27}.fcmp.fpw-compare .fmc-card .fcmp-track>div{width:var(--fmc-width,0%)!important;max-width:none;height:100%;border-radius:8px}
 </style>
 <script id="forge-compare-1512">
 (()=>{
 'use strict';
 const api={};window.forgeCompare1512=api;
 const E=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n;};
-const fmt=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2});
-const date=s=>new Date(s.started_at).toLocaleString('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
+const formatter=new Intl.NumberFormat('it-IT',{maximumFractionDigits:2}),dateFormatter=new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
+const fmt=n=>formatter.format(Number(n));
+const date=s=>dateFormatter.format(new Date(s.started_at));
 const warm=x=>['warmup','warm_up','warm-up','riscaldamento'].includes(String(x.set_type||'').trim().toLowerCase());
 const read=async q=>{const r=await q;if(r.error)throw r.error;return r.data||[];};
 api.aggregate=(sessions,logs)=>{const m=new Map(sessions.filter(s=>s.status==='completed'&&!s.forge_excluded_from_stats&&s.finished_at).map(s=>[s.id,{...s,kg:0,sets:0}]));const seen=new Set();for(const x of logs){const s=m.get(x.session_id);if(!s||!x.id||seen.has(x.id)||warm(x)||x.completed!==true||x.repetitions==null||x.load_kg==null)continue;const reps=Number(x.repetitions),kg=Number(x.load_kg);if(!Number.isFinite(reps)||!Number.isFinite(kg)||reps<=0||kg<0)continue;seen.add(x.id);s.kg+=reps*kg;s.sets++;}return [...m.values()].filter(s=>s.sets>0).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)||String(a.id).localeCompare(String(b.id)));};
 api.previous=(rows,a)=>{const older=rows.filter(s=>Date.parse(s.started_at)<Date.parse(a.started_at));return older.find(s=>a.workout_day_id&&s.workout_day_id===a.workout_day_id&&s.program_id===a.program_id)||older[0]||null;};
 api.delta=(a,b)=>({kg:a-b,pct:b>0?(a-b)/b*100:null});
+api.muscleKey=value=>{
+ const raw=String(value??'').trim();const key=raw.toLowerCase();
+ if(!raw||['da classificare','non classificato','non classificata','unknown','unclassified','full body'].includes(key))return null;
+ if(['spalle','deltoidi anteriori','deltoidi laterali','deltoidi posteriori'].includes(key))return 'Spalle';
+ if(['petto','pettorale alto','pettorale medio','pettorale basso'].includes(key))return 'Petto';
+ if(['dorsali','gran dorsale'].includes(key))return 'Dorsali';
+ return raw.charAt(0).toUpperCase()+raw.slice(1).toLowerCase();
+};
+api.byMuscle=(sessions,logs,maps)=>{
+ const base=api.aggregate(sessions,logs),rows=new Map(base.map(s=>[s.id,{...s,muscles:new Map(),unclassified:0,unclassifiedKg:0}]));
+ const map=new Map(),conflicts=new Set();for(const x of maps){if(!x.set_id)continue;const k=api.muscleKey(x.muscle_group);if(!k)continue;if(map.has(x.set_id)&&map.get(x.set_id)!==k)conflicts.add(x.set_id);else map.set(x.set_id,k);}
+ const seen=new Set();for(const x of logs){const s=rows.get(x.session_id);if(!s||!x.id||seen.has(x.id)||warm(x)||x.completed!==true||x.repetitions==null||x.load_kg==null)continue;const reps=Number(x.repetitions),kg=Number(x.load_kg);if(!Number.isFinite(reps)||!Number.isFinite(kg)||reps<=0||kg<0)continue;seen.add(x.id);const k=conflicts.has(x.id)?null:map.get(x.id);if(!k){s.unclassified++;s.unclassifiedKg+=reps*kg;continue;}const g=s.muscles.get(k)||{kg:0,sets:0,reps:0};g.kg+=reps*kg;g.sets++;g.reps+=reps;s.muscles.set(k,g);}
+ return [...rows.values()];
+};
+api.previousMuscle=(rows,selected,key)=>rows.filter(s=>Date.parse(s.started_at)<Date.parse(selected.started_at)&&s.muscles.has(key)).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)||String(a.id).localeCompare(String(b.id)))[0]||null;
 api.mount=(host,c,person,viewer,valid,focusId=null)=>{
- if(!host||!person||!viewer||!c||host.querySelector(':scope > .fcmp'))return;
- const box=E('section',null,'fcmp');host.prepend(box);box.append(E('h3','Confronta allenamenti'),E('p','Tonnellaggio reale · serie allenanti completate','fcmp-sub'));const out=E('div');box.append(out);
- const alive=()=>box.isConnected&&user?.id===viewer&&valid();let rev=0;
+ if(!host||!person||!viewer||!c||typeof valid!=='function'||host.querySelector(':scope > .fcmp'))return;
+ const box=E('section',null,'fcmp');host.prepend(box);box.append(E('h3','Progressione per gruppo muscolare'),E('p','Confronto automatico con l’ultima sessione precedente dello stesso gruppo · solo serie allenanti completate','fcmp-sub'));const out=E('div');box.append(out);
+ const alive=()=>box.isConnected&&user?.id===viewer&&valid();let rev=0,paintRev=0;
  function button(label,fn){const b=E('button',label,'secondary');b.type='button';b.onclick=fn;return b;}
- async function load(){const token=++rev;const ok=()=>token===rev&&alive();if(!ok())return;out.replaceChildren(E('p','Caricamento confronto…','fcmp-sub'));
- try{const auth=await c.auth.getUser();if(!ok())return;if(auth.error||auth.data?.user?.id!==viewer)throw Error('Account non autorizzato');
  const query=()=>c.from('forge_workout_sessions').select('id,client_id,program_id,workout_day_id,started_at,finished_at,status,forge_excluded_from_stats').eq('client_id',person).eq('status','completed').eq('forge_excluded_from_stats',false).not('finished_at','is',null);
- let sessions=await read(query().order('started_at',{ascending:false}).order('id').limit(40));if(!ok())return;
- if(focusId&&!sessions.some(s=>s.id===focusId)){const focused=await read(query().eq('id',focusId).limit(1));if(!ok())return;if(focused[0]){const past=await read(query().lt('started_at',focused[0].started_at).order('started_at',{ascending:false}).order('id').limit(39));sessions=[focused[0],...past];}}
- const ids=sessions.map(s=>s.id),logs=[];if(ids.length){for(let i=0;;i+=500){if(!ok())return;const page=await read(c.from('forge_training_v6_set_logs').select('id,session_id,repetitions,load_kg,set_type,completed').eq('client_id',person).eq('completed',true).in('session_id',ids).order('id').range(i,i+499));logs.push(...page);if(page.length<500)break;}}
- if(!ok())return;const rows=api.aggregate(sessions,logs);out.replaceChildren();if(focusId&&!rows.some(s=>s.id===focusId)){out.append(E('p','La sessione selezionata non ha serie allenanti valide o è esclusa dalle statistiche.','fcmp-sub'));return;}if(rows.length<2){out.append(E('p','Servono almeno due allenamenti conclusi con serie registrate.','fcmp-sub'));return;}
- const makeSelect=(title)=>{const l=E('label',title),s=E('select');s.setAttribute('aria-label',title);l.append(s);out.append(l);return s;};
- const a=makeSelect('Allenamento da confrontare'),b=makeSelect('Allenamento precedente');const stats=E('div');out.append(stats);
- const label=s=>date(s)+' · '+fmt(s.kg)+' kg';for(const s of rows)a.append(new Option(label(s),s.id));if(focusId&&rows.some(s=>s.id===focusId))a.value=focusId;
- function render(){if(!alive())return;const x=rows.find(s=>s.id===a.value),y=rows.find(s=>s.id===b.value);stats.replaceChildren();if(!x||!y){stats.append(E('p','Nessun allenamento precedente disponibile per questa scelta.','fcmp-sub'));return;}const d=api.delta(x.kg,y.kg),sign=n=>n>0?'+':n<0?'−':'',abs=n=>fmt(Math.abs(n));const hero=E('div',null,'fcmp-hero');hero.append(E('span','Differenza di tonnellaggio'),E('strong',sign(d.kg)+abs(d.kg)+' kg'),E('span',d.pct==null?'Variazione % non calcolabile (precedente 0 kg)':sign(d.pct)+abs(d.pct)+'% rispetto al precedente'));stats.append(hero);
- const max=Math.max(1,x.kg,y.kg);for(const [title,s,cls] of [['Selezionato',x,'fcmp-current'],['Precedente',y,'fcmp-past']]){const row=E('div',null,'fcmp-row'),head=E('div',null,'fcmp-head');head.append(E('span',title+' · '+date(s)),E('strong',fmt(s.kg)+' kg'));const track=E('div',null,'fcmp-track'),bar=E('div',null,cls);bar.style.width=Math.max(0,Math.min(100,s.kg/max*100))+'%';track.append(bar);row.append(head,track,E('small',s.sets+' serie allenanti'));stats.append(row);}
- const same=x.workout_day_id&&x.workout_day_id===y.workout_day_id&&x.program_id===y.program_id;stats.append(E('p',same?'Stessa giornata di scheda.':'Sessioni diverse: il volume dipende anche da esercizi, serie e ripetizioni. Più kg non significa automaticamente più forza.','fcmp-sub'));}
- function prior(){const x=rows.find(s=>s.id===a.value);const older=rows.filter(s=>Date.parse(s.started_at)<Date.parse(x.started_at));b.replaceChildren();for(const s of older)b.append(new Option(label(s)+(s.workout_day_id&&s.workout_day_id===x.workout_day_id&&s.program_id===x.program_id?' · stessa giornata':''),s.id));const y=api.previous(rows,x);if(y)b.value=y.id;b.disabled=!older.length;render();}
- a.onchange=prior;b.onchange=render;prior();out.append(E('p','Ultime 40 sessioni concluse (o 40 fino alla sessione scelta). Esclusi riscaldamento, sessioni escluse e serie senza dati validi.','fcmp-sub'),button('Aggiorna confronto',load));
- }catch(e){if(ok())out.replaceChildren(E('p','Confronto non disponibile: '+(e.message||String(e)),'fcmp-sub'),button('Riprova',load));}}
- load();
+ const ordered=q=>q.order('started_at',{ascending:false}).order('id');
+ // Independent reads run concurrently; never cache across accounts or panel refreshes.
+ async function batch(sessions,ok){const ids=sessions.map(s=>s.id);if(!ids.length)return [];
+  async function pages(table,columns,isLogs){const target=[];for(let i=0;;i+=500){if(!ok())return null;let q=c.from(table).select(columns).eq('client_id',person).in('session_id',ids);if(isLogs)q=q.eq('completed',true).order('id');else q=q.order('set_id').order('muscle_group');const page=await read(q.range(i,i+499));if(!ok())return null;target.push(...page);if(page.length<500)return target;}}
+  const [logs,maps]=await Promise.all([pages('forge_training_v6_set_logs','id,session_id,repetitions,load_kg,set_type,completed',true),pages('forge_muscle_volume_v1','set_id,muscle_group',false)]);if(!logs||!maps||!ok())return null;return api.byMuscle(sessions,logs,maps);
+ }
+ const num=n=>fmt(Math.abs(n)),signed=n=>(n>0?'+':n<0?'−':'')+num(n);
+ function renderCard(parent,key,x,y){const a=x.muscles.get(key),b=y?.muscles.get(key);const card=E('section',null,'fmc-card');card.append(E('h4',key));parent.append(card);
+  if(b){const d=api.delta(a.kg,b.kg),hero=E('div',null,'fmc-delta');hero.append(E('strong',signed(d.kg)+' kg'),E('span',d.pct==null?'Variazione % non calcolabile (precedente 0 kg)':signed(d.pct)+'% di volume'));card.append(hero);}
+  const max=Math.max(1,a.kg,b?.kg||0);
+  for(const [title,s,g,cls] of [['Selezionato',x,a,'fcmp-current'],['Ultimo '+key.toLowerCase(),y,b,'fcmp-past']]){if(!s||!g)continue;const row=E('div',null,'fcmp-row'),head=E('div',null,'fcmp-head');head.append(E('span',title+' · '+date(s)),E('strong',fmt(g.kg)+' kg'));const track=E('div',null,'fcmp-track'),bar=E('div',null,cls);bar.style.setProperty('--fmc-width',Math.max(0,Math.min(100,g.kg/max*100))+'%');bar.style.width='var(--fmc-width)';track.append(bar);row.append(head,track,E('small',g.sets+' serie · '+fmt(g.reps)+' ripetizioni'));card.append(row);}
+  if(!b)card.append(E('p','Nessuna sessione precedente con serie classificate per questo gruppo.','fcmp-sub'));
+  if(y?.unclassified)card.append(E('p','La sessione di riferimento contiene anche serie non attribuite: confronto potenzialmente parziale.','fcmp-sub'));
+ }
+ async function load(){const token=++rev;paintRev++;const ok=()=>token===rev&&alive();if(!ok())return;out.replaceChildren(E('p','Caricamento progressione…','fcmp-sub'));
+  try{const auth=await c.auth.getUser();if(!ok())return;if(auth.error||auth.data?.user?.id!==viewer)throw Error('Account non autorizzato');
+   let focusedOutsideRecent=false,sessions=await read(ordered(query()).limit(40));if(!ok())return;
+   if(focusId&&!sessions.some(s=>s.id===focusId)){const f=await read(query().eq('id',focusId).limit(1));if(!ok())return;if(f[0]){const past=await read(ordered(query().lt('started_at',f[0].started_at)).limit(39));if(!ok())return;sessions=[f[0],...past];focusedOutsideRecent=true;}}
+   const rows=await batch(sessions,ok);if(!rows||!ok())return;const historyRows=[...rows];const scanned=sessions.length;let exhausted=scanned<40;const initialQuery=focusedOutsideRecent?()=>ordered(query().lt('started_at',sessions[0].started_at)):()=>ordered(query());let historyOffset=focusedOutsideRecent?Math.max(0,scanned-1):scanned;out.replaceChildren();if(focusId&&!rows.some(s=>s.id===focusId)){out.append(E('p','La sessione selezionata non ha serie allenanti valide o è esclusa dalle statistiche.','fcmp-sub'));return;}if(!rows.length){out.append(E('p','Nessun allenamento concluso con serie valide.','fcmp-sub'));return;}
+   const l=E('label','Allenamento da analizzare'),a=E('select');a.setAttribute('aria-label','Allenamento da analizzare');l.append(a);out.append(l);for(const s of rows)a.append(new Option(date(s)+' · '+([...s.muscles.keys()].join(', ')||'Gruppi non attribuiti'),s.id));if(focusId)a.value=focusId;
+   const stats=E('div');out.append(stats);
+   async function render(){const p=++paintRev;const live=()=>ok()&&p===paintRev;if(!live())return;const x=rows.find(s=>s.id===a.value);if(!x)return;stats.replaceChildren(E('p','Ricerca dell’ultimo allenamento per ciascun gruppo…','fcmp-sub'));
+    try{const keys=[...x.muscles.keys()];const prior=new Map();let incomplete=0;
+     // Search the contiguous already-loaded history first. Additional pages are read only if a group is still missing.
+     const inspect=previous=>{for(const s of previous){if(Date.parse(s.started_at)>=Date.parse(x.started_at))continue;if(s.unclassified)incomplete+=s.unclassified;for(const k of keys)if(!prior.has(k)&&s.muscles.has(k))prior.set(k,s);if(keys.every(k=>prior.has(k)))break;}};
+     if(keys.length)inspect(historyRows);
+     while(!exhausted&&keys.some(k=>!prior.has(k))){if(!live())return;const page=await read(initialQuery().range(historyOffset,historyOffset+39));if(!live())return;
+      if(!page.length){exhausted=true;break;}const fresh=await batch(page,live);if(!fresh||!live())return;
+      historyRows.push(...fresh);historyOffset+=page.length;exhausted=page.length<40;inspect(fresh);
+     }
+     if(!live())return;stats.replaceChildren();if(!keys.length)stats.append(E('p','Nessuna serie attribuita a un gruppo muscolare specifico in questa sessione.','fcmp-sub'));
+     for(const [k] of [...x.muscles].sort((a,b)=>b[1].kg-a[1].kg||a[0].localeCompare(b[0])))renderCard(stats,k,x,prior.get(k));
+     if(x.unclassified)stats.append(E('p',x.unclassified+' serie ('+fmt(x.unclassifiedKg)+' kg) non attribuite a un singolo gruppo: escluse dal confronto muscolare.','fcmp-sub'));
+     if(incomplete)stats.append(E('p','Alcune sessioni precedenti hanno serie non attribuite: il riferimento è l’ultima sessione con dati classificati disponibili.','fcmp-sub'));
+     stats.append(E('p','Spalle include i tre deltoidi; Petto include i settori pettorali; Dorsali include il gran dorsale. Le altre categorie restano distinte. Il volume è carico × ripetizioni, non una misura diretta della forza.','fcmp-sub'));
+    }catch(e){if(live())stats.replaceChildren(E('p','Confronto muscolare non disponibile: '+(e.message||String(e)),'fcmp-sub'),button('Riprova',render));}
+   }
+   a.onchange=render;out.append(E('p','Selezione: ultime 40 sessioni concluse (o fino alla sessione aperta dallo storico). Ricerca del riferimento anche oltre le 40 sessioni.','fcmp-sub'),button('Aggiorna confronto',load));render();
+  }catch(e){if(ok())out.replaceChildren(E('p','Progressione non disponibile: '+(e.message||String(e)),'fcmp-sub'),button('Riprova',load));}
+ }load();
 };
 })();
 
@@ -34764,5 +34807,55 @@ api.draw=(ctx,x,y,r,key,active=true)=>{
 })();
 
 </script>
+<!-- FORGE PERFORMANCE & WELLNESS 2.0 | base 2026.12.15.6 | removable add-on -->
+<style id="forge-pw-2-css">
+.forge-pw-period{margin-top:12px;min-width:0}.forge-pw-period .fpw-summary{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 12px}.forge-pw-period .fpw-summary strong{font-size:clamp(20px,5vw,29px);color:#f3d284;font-variant-numeric:tabular-nums}.forge-pw-period .fpw-summary span,.forge-pw-period .fpw-note{font-size:12px;color:#c5baa4;line-height:1.45}.forge-pw-period .fpw-scroll{overflow-x:auto;overscroll-behavior-x:contain;padding:5px 0 8px;scrollbar-width:thin}.forge-pw-period .fpw-grid{display:grid;grid-template-columns:repeat(var(--fpw-count),minmax(75px,1fr));gap:8px;min-width:calc(var(--fpw-count) * 75px + (var(--fpw-count) - 1) * 8px);align-items:end}.forge-pw-period .fpw-col{display:grid;grid-template-rows:24px 104px 20px;gap:5px;min-width:0;text-align:center}.forge-pw-period .fpw-value{color:#eed294;font-weight:700;font-size:12px;white-space:nowrap;align-self:end;font-variant-numeric:tabular-nums}.forge-pw-period .fpw-track{height:104px;display:flex;align-items:flex-end;justify-content:center;background:repeating-linear-gradient(to top,transparent 0,transparent 25px,#72603e55 25px,#72603e55 26px);border-bottom:1px solid #73603e}.forge-pw-period .fpw-bar{width:64%;max-width:48px;min-height:0;border-radius:6px 6px 1px 1px;background:linear-gradient(180deg,#f5d686,#a67735)}.forge-pw-period .fpw-current .fpw-bar{background:linear-gradient(180deg,#fff1bc,#d0a247);border:1px solid #f6d88c;box-sizing:border-box}.forge-pw-period .fpw-date{font-size:11px;color:#d5c6a9;white-space:nowrap}.forge-pw-period .fpw-missing .fpw-value{color:#999}.forge-pw-period .fpw-missing .fpw-track{background:none}.forge-pw-period .fpw-note{margin:8px 0 0}
+.fcmp.fpw-compare{padding:12px;border-color:#9c7d45}.fcmp.fpw-compare .fpw-chart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fcmp.fpw-compare .fpw-chart>.fcmp-hero,.fcmp.fpw-compare .fpw-chart>.fcmp-sub{grid-column:1/-1}.fcmp.fpw-compare .fcmp-hero{margin:5px 0 0;padding:12px}.fcmp.fpw-compare .fcmp-hero strong{font-size:clamp(22px,6vw,32px)}.fcmp.fpw-compare .fcmp-row{margin:0;display:grid;grid-template-rows:auto 100px auto;gap:5px;min-width:0;padding:8px;border:1px solid #6f5c3c;border-radius:10px;background:#17171a}.fcmp.fpw-compare .fcmp-head{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:4px;min-width:0;font-size:11px;line-height:1.35}.fcmp.fpw-compare .fcmp-head strong{font-size:clamp(13px,3.8vw,19px);font-variant-numeric:tabular-nums}.fcmp.fpw-compare .fcmp-track{height:100px;margin:0;display:flex;justify-content:center;align-items:flex-end;background:repeating-linear-gradient(to top,transparent 0,transparent 24px,#72603e55 24px,#72603e55 25px);border-bottom:1px solid #73603e;border-radius:0}.fcmp.fpw-compare .fcmp-track>div{width:58%!important;max-width:62px;height:var(--fpw-height,0%);border-radius:7px 7px 0 0}.fcmp.fpw-compare .fcmp-current{background:linear-gradient(180deg,#f5d686,#a67735)}.fcmp.fpw-compare .fcmp-past{background:linear-gradient(180deg,#c1c5cf,#696b73)}.fcmp.fpw-compare label{margin:5px 0}.fcmp.fpw-compare select{min-height:42px;font-size:13px}.fpw-compare-wait{border:1px solid #8e713a;padding:12px;border-radius:12px;margin:10px 0}
+.forge-client-perf-filters{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px!important}.forge-client-perf-filters button{margin:0!important;min-width:0;padding:8px 5px!important;font-size:12px!important}.forge-client-perf>.forge-muscle-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:10px 12px!important;margin:6px 0!important}.forge-client-perf>.forge-muscle-card>strong,.forge-client-perf>.forge-muscle-card>p{margin:0!important;font-size:14px!important;line-height:1.4}.forge-client-perf>.forge-muscle-card>p{color:#ebca80;text-align:right;font-variant-numeric:tabular-nums}.forge-client-perf>.forge-muscle-card>.forge-muscle-track{grid-column:1/-1;height:7px!important;margin:2px 0!important}.forge-session-list>.forge-muscle-card{padding:12px!important;margin:8px 0!important}.forge-session-list>.forge-muscle-card>p{margin:5px 0!important;font-size:13px!important;line-height:1.45}.forge-session-list>.forge-muscle-card>.fpw-session-volume{color:#f0d18a;font-weight:700;font-variant-numeric:tabular-nums}
+#forgeDailyConsolidated .fux-history .fux-chart{padding:10px;margin:8px 0}#forgeDailyConsolidated .fux-history .fux-chart svg{width:100%;height:auto;max-height:190px;overflow:visible}#forgeDailyConsolidated .fux-history .fux-chart .fpw-gap-note{margin:4px 0 0;font-size:11px;line-height:1.4;color:#c5baa4}#forgeDailyConsolidated .fux-history .fux-last{font-size:clamp(16px,5vw,24px);font-variant-numeric:tabular-nums}#forgeDailyConsolidated .fux-history .fux-chart-head h4{font-size:16px}#forgeDailyConsolidated .fux-history .fux-chart .small{font-size:12px;line-height:1.4}
+</style>
+<script id="forge-pw-2">
+(()=>{
+'use strict';
+if(window.forgePW2)return;
+const compare=window.forgeCompare1512,daily=window.forgeDailyUX1512,period=window.forgeDrawPeriodHistory;
+if(!compare||typeof compare.mount!=='function'||!daily||typeof daily.history!=='function'||typeof period!=='function')return;
+window.forgePW2=true;
+const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n;};
+const add=(p,t,v,c)=>{const n=node(t,v,c);p.append(n);return n;};
+const fmt=n=>Number(n).toLocaleString('it-IT',{maximumFractionDigits:2});
+const shift=(d,n)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
+const originalMount=compare.mount;
+// The coach's tile builds a detached target. Wait for insertion before calling the unchanged auth/query pipeline.
+const pending=new WeakMap();
+compare.mount=function(host,c,person,viewer,valid,focusId=null){
+ if(!host||!person||!viewer||!c||typeof valid!=='function'||host.querySelector(':scope > .fcmp')||pending.has(host))return;
+ const allowed=()=>{try{return user?.id===viewer&&valid();}catch{return false;}};
+ const start=()=>{if(!host.isConnected||!allowed())return false;originalMount.call(compare,host,c,person,viewer,valid,focusId);return true;};
+ if(host.isConnected){start();return;}
+ const notice=node('section',null,'fpw-compare-wait');add(notice,'h3','Confronta allenamenti');const retry=add(notice,'button','Carica confronto','secondary');retry.type='button';host.prepend(notice);
+ let observer,timer;const stop=()=>{observer?.disconnect();clearTimeout(timer);};
+ const attempt=()=>{if(!host.isConnected)return;if(!allowed()){stop();pending.delete(host);notice.remove();return;}stop();pending.delete(host);notice.remove();start();};
+ retry.onclick=attempt;pending.set(host,notice);observer=new MutationObserver(attempt);observer.observe(document.body,{childList:true,subtree:true});timer=setTimeout(()=>{stop();if(host.isConnected)attempt();else pending.delete(host);},30000);
+};
+// Replace just the presentation of existing period data, with original renderer as a fallback.
+window.forgeDrawPeriodHistory=function(p,rows,first,last,mode){
+ try{
+ if(!p||!Array.isArray(rows)||!['week','month'].includes(mode)||!/^\d{4}-\d{2}-\d{2}$/.test(first)||!/^\d{4}-\d{2}-\d{2}$/.test(last))return period.apply(this,arguments);
+ const map=new Map(rows.map(r=>[String(r.inizio).slice(0,10),r]));const points=[];
+ for(let d=first;d<=last&&points.length<12;){points.push({date:d,row:map.get(d)});if(mode==='week')d=shift(d,7);else{const t=new Date(d+'T12:00:00Z');t.setUTCMonth(t.getUTCMonth()+1,1);d=t.toISOString().slice(0,10);}}
+ const wrap=node('div',null,'forge-pw-period');const begin=points.findIndex(x=>x.row);if(begin<0){add(wrap,'p','Nessun allenamento registrato nel periodo.','fpw-note');p.append(wrap);return;}
+ const visible=points.slice(begin),current=visible.at(-1),max=Math.max(1,...visible.map(x=>Math.max(0,Number(x.row?.tonnellaggio_kg)||0)));
+ const summary=add(wrap,'div',null,'fpw-summary');add(summary,'span',mode==='week'?'Ultima settimana visualizzata':'Ultimo mese visualizzato');add(summary,'strong',current.row?fmt(current.row.tonnellaggio_kg)+' kg':'—');
+ const scroll=add(wrap,'div',null,'fpw-scroll');scroll.tabIndex=0;scroll.setAttribute('aria-label','Storico del tonnellaggio, scorri orizzontalmente');const grid=add(scroll,'div',null,'fpw-grid');grid.style.setProperty('--fpw-count',String(visible.length));
+ for(const x of visible){const v=Number(x.row?.tonnellaggio_kg),known=!!x.row&&Number.isFinite(v);const col=add(grid,'div',null,'fpw-col'+(x.date===last?' fpw-current':'')+(known?'':' fpw-missing'));const dt=x.date.split('-');const label=mode==='week'?dt[2]+'/'+dt[1]:dt[1]+'/'+dt[0];add(col,'span',known?fmt(v)+' kg':'—','fpw-value');const track=add(col,'div',null,'fpw-track');if(known){const bar=add(track,'div',null,'fpw-bar');bar.style.height=Math.max(0,Math.min(100,v/max*100))+'%';}add(col,'span',label,'fpw-date');col.title=label+' · '+(known?fmt(v)+' kg · '+String(x.row.allenamenti??'—')+' allenamenti · '+String(x.row.serie_totali??'—')+' serie':'Nessuna sessione registrata');col.setAttribute('aria-label',col.title);}
+ add(wrap,'p','Mostrati i periodi dalla prima rilevazione disponibile. — = nessuna sessione. Il periodo più recente può essere incompleto.','fpw-note');p.append(wrap);if(scroll.scrollWidth>scroll.clientWidth)scroll.scrollLeft=scroll.scrollWidth;
+ }catch(e){console.warn('Forge: grafico periodi 2.0, ripristino originale',e);return period.apply(this,arguments);}
+};
+// Wellness gap connectors are rendered directly by forge-daily-ux-1512.
+})();
+</script>
+<!-- END FORGE PERFORMANCE & WELLNESS 2.0 -->
+
 </body>
 </html>
