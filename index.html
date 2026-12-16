@@ -13,8 +13,7 @@ body{margin:0;min-height:100vh;background-color:var(--bg,#08090b);color:#f5f5f5;
 #loading{background-color:#111216;color:#e9c675;}
 </style>
 
-   <link rel="apple-touch-icon" href="./forge-logo.png?v=2">
-<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20261216">
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#08090b">
@@ -463,6 +462,45 @@ async function forgeProgramData(c,id){
  return {program,days};
 }
 
+/* Forge Advanced Training 1.1 — dedicated editor, one transactional RPC. */
+const forgeAdvancedMethods=[['standard','Serie tradizionali'],['superset','Superset'],['drop set','Drop set / stripping'],['top set + back-off','Top set + back-off'],['rest pause','Rest pause'],['piramidale','Piramidale'],['cluster','Cluster set']];
+const forgeAdvancedStages={standard:['standard'],superset:['superset'],'drop set':['initial','drop'],'top set + back-off':['top','back-off'],'rest pause':['initial','rest-pause'],piramidale:['pyramid'],cluster:['cluster']};
+const forgeAdvancedStageLabels={standard:'Serie',superset:'Giro superset',initial:'Iniziale',drop:'Drop',top:'Top set','back-off':'Back-off','rest-pause':'Rest pause',pyramid:'Piramidale',cluster:'Cluster',extra:'Extra',warmup:'Riscaldamento'};
+function forgeAdvancedStage(item,n){if(!item.forge_advanced_v1)return null;if(n>forgeSetCount(item))return 'extra';return forgeSetTarget(item,n).stage||'standard';}
+async function forgeAdvancedEditor(c,id,uid,refresh){
+ const call=async(name,args)=>{const r=await c.rpc(name,args);if(r.error)throw r.error;return r.data;};
+ const auth=await c.auth.getUser();if(auth.error||auth.data?.user?.id!==uid||await call('is_forge_admin',{})!==true)throw Error('Accesso riservato al coach.');
+ const data=await forgeProgramData(c,id);if(data.program.owner_id!==uid)throw Error('Programma non autorizzato.');
+ const root=document.createElement('div');root.className='forge-advanced-editor';root.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#08090b;color:white;overflow:auto;padding:16px 12px 90px';
+ const add=(p,t,v)=>{const n=document.createElement(t);if(v!=null)n.textContent=v;p.append(n);return n;};
+ const btn=(p,v,fn)=>{const b=add(p,'button',v);b.type='button';b.onclick=fn;return b;};
+ const field=(p,label,value,type='text')=>{const l=add(p,'label',label);const n=add(l,'input');n.type=type;n.value=value??'';if(type==='number')n.step='any';return n;};
+ const select=(p,label,opts,value)=>{const l=add(p,'label',label);const n=add(l,'select');for(const [v,t] of opts)n.append(new Option(t,v));n.value=value;return n;};
+ const newDays=[], entries=[], days=data.days.map(d=>({id:d.id,title:d.title}));let busy=false;
+ add(root,'h2','Smart Program Editor');add(root,'p',data.program.title+' · sposta esercizi e configura tecniche. Le modifiche vengono salvate insieme.');
+ const dayBar=add(root,'div');const list=add(root,'div');const status=add(root,'p');status.setAttribute('role','status');
+ function updateDestinations(){for(const e of entries){const value=e.dest.value;e.dest.replaceChildren(...days.map(d=>new Option(d.title,d.id)));e.dest.value=value||e.x.workout_day_id;}}
+ const addDay=btn(dayBar,'+ Nuova giornata',()=>{if(days.length>=31)return alert('Massimo 31 giornate.');const title=prompt('Nome della giornata','Giorno '+(days.length+1));if(!title?.trim())return;const key='new-'+(newDays.length+1);newDays.push({key,title:title.trim()});days.push({id:key,title:title.trim()});updateDestinations();counts();});
+ const summary=add(dayBar,'p');function counts(){summary.textContent=days.map(d=>d.title+': '+entries.filter(e=>e.dest.value===d.id).length).join(' · ');}
+ for(const d of data.days){const section=add(list,'details');section.open=true;add(section,'summary',d.title+' · '+d.exercises.length+' esercizi originali');for(const x of d.exercises){
+ const card=add(section,'div');card.className='item';add(card,'strong',x.exercise_name);const dest=select(card,'Sposta in',days.map(d=>[d.id,d.title]),d.id);dest.onchange=counts;
+ const meta=x.forge_advanced_v1;const known=forgeAdvancedMethods.some(a=>a[0]===(meta?.method||x.training_method));const initial=known?(meta?.method||x.training_method):'standard';
+ const toggle=add(card,'details');add(toggle,'summary',meta?'Modifica tecnica · '+initial:'Configura tecnica avanzata');
+ const enabled=add(toggle,'input');enabled.type='checkbox';enabled.checked=false;const flag=add(toggle,'label',' Modifica tecnica e prescrizione');flag.prepend(enabled); // only explicit changes are sent
+ const config=add(toggle,'div');config.hidden=true;enabled.onchange=()=>{config.hidden=!enabled.checked;};
+ const method=select(config,'Metodo',forgeAdvancedMethods,initial);const groupBox=add(config,'div');const group=field(groupBox,'Gruppo (stesso codice per gli esercizi collegati)',meta?.group||x.superset_group||'A');const position=select(groupBox,'Posizione nel superset',Array.from({length:8},(_,i)=>[String(i+1),String(i+1)]),String(meta?.position||1));
+ const holder=add(config,'div');let blocks=[];
+ const allowed=()=>forgeAdvancedStages[method.value];
+ function appendBlock(v){const line=add(holder,'div');line.className='item';const f={};f.stage=select(line,'Fase',allowed().map(s=>[s,forgeAdvancedStageLabels[s]]),allowed().includes(v.stage)?v.stage:allowed()[0]);for(const [k,l] of [['sets','Serie / fasi'],['repetitions','Ripetizioni'],['load_kg','Kg'],['rir','RIR'],['rest_seconds','Recupero sec']])f[k]=field(line,l,v[k],k==='repetitions'?'text':'number');blocks.push(f);btn(line,'− Rimuovi blocco',()=>{if(blocks.length<=1)return;blocks.splice(blocks.indexOf(f),1);line.remove();});}
+ const base=()=>forgeSetBlocks(x).map(b=>({...b}));
+ function reset(useOriginal){holder.replaceChildren();blocks=[];groupBox.hidden=method.value!=='superset';const a=base();if(useOriginal){a.forEach(appendBlock);return;}const first={...a[0],sets:Math.min(Number(a[0].sets)||1,100)};if(method.value==='drop set'){appendBlock({...first,sets:1,stage:'initial',rest_seconds:0});appendBlock({...first,sets:1,stage:'drop',load_kg:null});}else if(method.value==='top set + back-off'){appendBlock({...first,sets:1,stage:'top'});appendBlock({...first,sets:Math.max(1,first.sets-1),stage:'back-off',load_kg:null});}else if(method.value==='rest pause'){appendBlock({...first,sets:1,stage:'initial',rest_seconds:15});appendBlock({...first,sets:1,stage:'rest-pause'});}else a.forEach(b=>appendBlock({...b,stage:allowed()[0]}));}
+ reset(true);method.onchange=()=>reset(false);btn(config,'+ Blocco / fase',()=>appendBlock({sets:1,repetitions:'10',stage:allowed().at(-1),rest_seconds:90}));
+ entries.push({x,dest,enabled,method,group,position,read:()=>{const out={id:x.id,day:dest.value};if(!enabled.checked)return out;out.method=method.value;if(out.method==='superset'){out.group=group.value.trim();out.position=Number(position.value);if(!out.group)throw Error('Inserisci il gruppo superset di '+x.exercise_name);}out.plan=blocks.map(f=>{const b={stage:f.stage.value,repetitions:f.repetitions.value.trim()};for(const k of ['sets','load_kg','rir','rest_seconds'])b[k]=f[k].value===''?null:Number(f[k].value);if(!Number.isInteger(b.sets)||b.sets<1||!b.repetitions||b.load_kg!=null&&(!Number.isFinite(b.load_kg)||b.load_kg<0||b.load_kg>5000)||b.rir!=null&&(!Number.isFinite(b.rir)||b.rir<0||b.rir>10)||b.rest_seconds!=null&&(!Number.isInteger(b.rest_seconds)||b.rest_seconds<0||b.rest_seconds>3600))throw Error('Controlla i valori di '+x.exercise_name);return b;});if(out.plan.reduce((n,b)=>n+b.sets,0)>100)throw Error('Massimo 100 serie per esercizio.');return out;}});
+ }}
+ counts();const save=btn(root,'Salva riorganizzazione e tecniche',async()=>{if(busy)return;busy=true;save.disabled=close.disabled=addDay.disabled=true;root.style.pointerEvents='none';try{const a=await c.auth.getUser();if(a.error||a.data?.user?.id!==uid)throw Error('Account cambiato.');const items=entries.filter(e=>e.enabled.checked||e.dest.value!==e.x.workout_day_id).map(e=>{if(e.x.superset_group&&!e.x.forge_advanced_v1&&!e.enabled.checked)throw Error('Configura prima tutti gli esercizi del superset preesistente.');return e.read();});if(!items.length&&!newDays.length){status.textContent='Nessuna modifica.';return;}const result=await call('forge_program_advanced_v1',{p_program_id:id,p_payload:{new_days:newDays,items}});if(result?.ok!==true)throw Error('Salvataggio non confermato. Riapri la scheda prima di riprovare.');root.remove();alert('Scheda aggiornata: '+result.new_days+' giornate nuove, '+result.changed_items+' esercizi modificati.');if(refresh)try{await refresh();}catch(e){console.warn('Forge: scheda salvata, aggiornamento elenco non riuscito',e);}}catch(e){status.textContent=e.message||String(e);alert(status.textContent);}finally{busy=false;save.disabled=close.disabled=addDay.disabled=false;root.style.pointerEvents='';}});
+ const close=btn(root,'Chiudi senza salvare',()=>{if(!busy&&confirm('Chiudere senza salvare le modifiche avanzate?'))root.remove();});close.className='secondary';document.body.append(root);
+}
+
 async function forgeEditExisting(c,id,uid,refresh){
  const admin=await c.rpc('is_forge_admin');if(admin.error||admin.data!==true)throw Error('Accesso riservato al coach.');
  const d=await forgeProgramData(c,id);if(d.program.owner_id!==uid)throw Error('Programma non autorizzato.');
@@ -471,8 +509,9 @@ async function forgeEditExisting(c,id,uid,refresh){
  const field=(p,label,value,type='text')=>{const l=add(p,'label',label);const n=add(l,type==='textarea'?'textarea':'input');if(type!=='textarea')n.type=type;n.value=value??'';if(type==='number')n.step='any';return n;};
  const title=field(overlay,'Nome programma',d.program.title);const desc=field(overlay,'Descrizione',d.program.description,'textarea');
  const changes=[];const dayChanges=[];const pendingAdds=[];let dayBusy=false;
+ const advanced=add(overlay,'button','Smart Program Editor · dividi giornate / tecniche');advanced.type='button';advanced.onclick=async()=>{if(!confirm('Aprire l’editor avanzato? Le modifiche non salvate in questa schermata verranno scartate.'))return;advanced.disabled=true;try{await forgeAdvancedEditor(c,id,uid,refresh);overlay.remove();}catch(e){alert(e.message||String(e));advanced.disabled=false;}};
  function renderExistingDay(day){const section=add(overlay,'details');section.open=true;add(section,'summary',day.title);const dayTitle=field(section,'Nome giornata',day.title);dayChanges.push(()=>({id:day.id,title:dayTitle.value.trim()}));
- for(const x of day.exercises){const card=add(section,'div');card.className='item';add(card,'strong',x.exercise_name);const name=field(card,'Nome esercizio',x.exercise_name);window.forgeAttachExerciseMedia?.(card,x);name.addEventListener('change',()=>window.forgeAttachExerciseMedia?.(card,{exercise_name:name.value.trim()}));const controls={};
+ for(const x of day.exercises){const card=add(section,'div');card.className='item';add(card,'strong',x.exercise_name);if(x.forge_advanced_v1){add(card,'p','Tecnica: '+x.forge_advanced_v1.method+' · modifica nello Smart Program Editor.');for(const b of forgeSetBlocks(x))add(card,'small',(forgeAdvancedStageLabels[b.stage]||'Serie')+' · '+b.sets+' × '+b.repetitions+' · '+(b.load_kg??'—')+' kg');continue;}const name=field(card,'Nome esercizio',x.exercise_name);window.forgeAttachExerciseMedia?.(card,x);name.addEventListener('change',()=>window.forgeAttachExerciseMedia?.(card,{exercise_name:name.value.trim()}));const controls={};
  for(const [key,label,type] of [['sets','Serie','number'],['repetitions','Ripetizioni','text'],['load_kg','Carico kg','number'],['rest_seconds','Recupero sec','number'],['rir','RIR','number'],['tempo','Tempo','text'],['training_method','Metodo','text'],['progression_rule','Progressione','text'],['instructions','Istruzioni','textarea'],['video_url','Video URL','text']])controls[key]=field(card,label,x[key],type);
  const blocks=[];const keys=['sets','repetitions','load_kg','rest_seconds','rir'];
  const plan=forgeSetBlocks(x);for(const k of keys)controls[k].value=plan[0][k]??'';
@@ -542,6 +581,7 @@ for(const u of [...new Set(valid)]){const a=document.createElement("a");a.href=u
 <style id="forge-unified-20261130">
 .forge-metric-elite .stat,.forge-kpis .stat{min-width:0;padding:10px;border-color:#8b7446;background:linear-gradient(145deg,#25272b,#111216);border-radius:12px}.forge-metric-elite .stat strong,.forge-kpis .stat strong{font-size:clamp(16px,4.5vw,22px);overflow-wrap:anywhere}.forge-metric-elite .chart{border-color:#8b7446}.forge-metric-elite .filters button{min-width:0;font-size:11px}.forge-create-links{display:grid;grid-template-columns:1fr 1fr;gap:6px}.forge-create-links button{min-width:0;white-space:normal}.forge-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#forge17 input,#forge17 select{min-width:0}#forge17 textarea{max-width:100%}
 </style>
+<style id="forge-advanced-editor-css">.forge-advanced-editor details{margin:8px 0;padding:8px;border:1px solid #695536;border-radius:12px}.forge-advanced-editor summary,.forge-advanced-editor strong,.forge-advanced-stage{color:#e9c675}.forge-advanced-editor label{display:block;margin:6px 0}.forge-advanced-editor input:not([type=checkbox]),.forge-advanced-editor select{width:100%;margin-top:3px}.forge-advanced-editor input[type=checkbox]{width:auto;margin-right:8px}.forge-advanced-editor .item{padding:9px;margin:6px 0}.forge-advanced-editor button{margin:4px 0}.forge-advanced-stage{display:block;margin-top:8px;font-weight:600}.forge-advanced-editor [hidden]{display:none!important}</style>
 </head>
 
 <body>
@@ -10380,10 +10420,10 @@ api.mountPrescription=(card,db,item,valid)=>{
 // Read-only entry points. No speculative joins, publishing, results, or awards.
 api.mountCommunity=(host,db,owner,valid)=>{
  if(host.querySelector(':scope > .forge-community-1612'))return;
- const d=el('details',null,'forge-integrity-panel forge-community-1612');host.append(d);add(d,'summary','Forge Community 3.0');add(d,'p','Sfide disponibili e risultati personali, quando il server ne consente la lettura. Il catalogo non è una lista di trofei conquistati.');const controls=add(d,'div',null,'fi-actions'),out=add(d,'div');let rev=0;
+ const d=el('details',null,'forge-integrity-panel forge-community-1612 forge-challenge-accordion');host.append(d);add(d,'summary','Forge Community 3.0');add(d,'p','Sfide disponibili e risultati personali, quando il server ne consente la lettura. Il catalogo non è una lista di trofei conquistati.');const controls=add(d,'div',null,'fi-actions'),out=add(d,'div');let rev=0;
  const alive=()=>d.isConnected&&valid()&&user?.id===owner;
  const specs=[['forge_ch3_available','Sfide disponibili',['challenges','available','rows','data','results']],['forge_ch3_my_results','I miei risultati',['results','rows','data']],['forge_ch3_trophy_room','I miei trofei',['trophies','awards','rows','data']]];
- async function load(spec){if(!alive())return;const token=++rev;out.replaceChildren(el('p','Caricamento…'));try{const auth=await db.auth.getUser();if(auth.error||auth.data?.user?.id!==owner||!alive())throw Error('Account cambiato.');const r=await db.rpc(spec[0],{});if(r.error)throw r.error;if(!alive()||!d.open||token!==rev)return;const x=typeof r.data==='string'?JSON.parse(r.data):r.data;let a=Array.isArray(x)?x:spec[2].map(k=>x?.[k]).find(Array.isArray);if(!a)throw Error('Formato di risposta da verificare.');out.replaceChildren();add(out,'strong',spec[1]);if(!a.length){add(out,'p','Nessun elemento disponibile.');return;}const named=a.filter(v=>v&&typeof v==='object').map(v=>({v,title:[v.title,v.challenge_title,v.trophy_title,v.trophy_name,v.challenge_name,v.name,v.display_name].find(t=>typeof t==='string'&&t.trim())}));if(!named.some(x=>x.title)){add(out,'p','Dati ricevuti: campi descrittivi da verificare.');return;}let shown=0;const list=add(out,'div');function more(){if(!alive()||token!==rev)return;for(const {v,title} of named.slice(shown,shown+30)){if(!title)continue;const c=add(list,'div',null,'fi-row');add(c,'strong',title);for(const [k,label] of [['category','Categoria'],['rarity','Rarità'],['status','Stato'],['description','Descrizione'],['score','Risultato'],['target_value','Obiettivo']])if(v[k]!=null&&['string','number'].includes(typeof v[k]))add(c,'p',label+': '+String(v[k]).slice(0,500));}shown+=30;if(shown<named.length)btn(list,'Mostra altri',function(){this.remove();more();});}more();}catch(e){if(alive()&&token===rev)out.replaceChildren(el('p',['PGRST202','42883'].includes(e.code)?'Questa funzione richiede ancora il collegamento al contratto RPC di Supabase.':'Consultazione non disponibile: '+(e.message||String(e)),'fi-warning'));}}
+ async function load(spec){if(!alive())return;const token=++rev;out.replaceChildren(el('p','Caricamento…'));try{const auth=await db.auth.getUser();if(auth.error||auth.data?.user?.id!==owner||!alive())throw Error('Account cambiato.');const r=await db.rpc(spec[0],{});if(r.error)throw r.error;if(!alive()||!d.open||token!==rev)return;const x=typeof r.data==='string'?JSON.parse(r.data):r.data;let a=Array.isArray(x)?x:spec[2].map(k=>x?.[k]).find(Array.isArray);if(!a)throw Error('Formato di risposta da verificare.');out.replaceChildren();add(out,'strong',spec[1]);if(!a.length){add(out,'p','Nessun elemento disponibile.');return;}const named=a.filter(v=>v&&typeof v==='object').map(v=>({v,title:[v.title,v.challenge_title,v.trophy_title,v.trophy_name,v.challenge_name,v.name,v.display_name].find(t=>typeof t==='string'&&t.trim())}));if(!named.some(x=>x.title)){add(out,'p','Dati ricevuti: campi descrittivi da verificare.');return;}let shown=0;const list=add(out,'div');function more(){if(!alive()||token!==rev)return;for(const {v,title} of named.slice(shown,shown+30)){if(!title)continue;const c=add(list,'div',null,'fi-row');if(spec[0]==='forge_ch3_trophy_room'){c.classList.add('forge-catalog-trophy');const unlocked=v.unlocked===true||v.earned===true||v.is_unlocked===true||v.status==='unlocked'||v.status==='earned'||v.status==='completed';window.forgeDailyUX1512?.decorate(c,title,unlocked);}add(c,'strong',title);for(const [k,label] of [['category','Categoria'],['rarity','Rarità'],['status','Stato'],['description','Descrizione'],['score','Risultato'],['target_value','Obiettivo']])if(v[k]!=null&&['string','number'].includes(typeof v[k]))add(c,'p',label+': '+String(v[k]).slice(0,500));}shown+=30;if(shown<named.length)btn(list,'Mostra altri',function(){this.remove();more();});}more();}catch(e){if(alive()&&token===rev)out.replaceChildren(el('p',['PGRST202','42883'].includes(e.code)?'Questa funzione richiede ancora il collegamento al contratto RPC di Supabase.':'Consultazione non disponibile: '+(e.message||String(e)),'fi-warning'));}}
  for(const spec of specs)btn(controls,spec[1],()=>load(spec));d.ontoggle=()=>{if(!d.open){rev++;out.replaceChildren();}};
 };
 })();
@@ -11141,6 +11181,8 @@ liveList.appendChild(card);
 if(window.forgeAttachExerciseMedia)window.forgeAttachExerciseMedia(card,item);
 try{window.forgeIntelligence1612?.mountExercise(card,item,getSmartAnalysis,historyValid);window.forgeIntegrity1612?.mountPrescription(card,db,item,historyValid);}catch(e){console.warn("Forge Intelligence: analisi esercizio non disponibile",e);}
 
+const advancedMeta=item.forge_advanced_v1;
+if(advancedMeta){const badge=document.createElement('p');badge.className='small';badge.textContent='Tecnica: '+(forgeAdvancedMethods.find(x=>x[0]===advancedMeta.method)?.[1]||advancedMeta.method)+(advancedMeta.method==='superset'?' · Gruppo '+advancedMeta.group+' · posizione '+advancedMeta.position:'');card.prepend(badge);}
 let nextSet=0;
 const itemLogs=(logs.data||[]).filter(x=>x.workout_item_id===item.id);
 function addLiveSet(i){
@@ -11168,6 +11210,7 @@ value="${esc(saved?saved.rir??"":reference?.rir??forgeSetTarget(item,i).rir??"")
 <button>${saved?"✓":"Salva"}</button>
 `;
 
+const stage=forgeAdvancedStage(item,i);row.dataset.forgeItem=item.id;row.dataset.forgeNumber=String(i);if(stage){const label=document.createElement('small');label.className='forge-advanced-stage';label.textContent=(forgeAdvancedStageLabels[stage]||stage)+' · '+i;card.append(label);row._forgeStageLabel=label;}
 card.appendChild(row);
 
 const [rep,kg,rir]=row.querySelectorAll("input");
@@ -11217,13 +11260,13 @@ savedId=newId;savedSignature=submitted;row.dataset.forgeSaved='1';dirty();
 b.textContent="✓";
 b.style.color="#75d69a";
 message("Serie registrata.");
-rest.start(Number(forgeSetTarget(item,i).rest_seconds??item.rest_seconds??0));
+if(advancedMeta?.method==='superset'&&stage!=='extra'){const peers=activeItems.filter(x=>x.forge_advanced_v1?.method==='superset'&&x.forge_advanced_v1.group===advancedMeta.group).sort((a,b)=>a.forge_advanced_v1.position-b.forge_advanced_v1.position);const next=peers.find(x=>x.forge_advanced_v1.position===Number(advancedMeta.position)+1);if(next){const nextRow=[...liveList.querySelectorAll('.ftSet')].find(x=>x.dataset.forgeItem===next.id&&x.dataset.forgeNumber===String(i));message('Superset '+advancedMeta.group+' · passa a '+next.exercise_name);nextRow?.scrollIntoView({block:'center',behavior:'smooth'});}else rest.start(Number(forgeSetTarget(item,i).rest_seconds??item.rest_seconds??0));}else rest.start(Number(forgeSetTarget(item,i).rest_seconds??item.rest_seconds??0));
 });
 }finally{
 b.disabled=false;
 }
 };
-const remove=document.createElement("button");remove.type="button";remove.textContent="− Rimuovi serie";remove.onclick=()=>{if(savedId||b.disabled){alert("Deseleziona prima la serie registrata.");return;}if(row.nextElementSibling?.classList.contains("forge-smart-set"))row.nextElementSibling.remove();row.remove();remove.remove();};card.append(remove);
+const remove=document.createElement("button");remove.type="button";remove.textContent="− Rimuovi serie";remove.onclick=()=>{if(savedId||b.disabled){alert("Deseleziona prima la serie registrata.");return;}if(row.nextElementSibling?.classList.contains("forge-smart-set"))row.nextElementSibling.remove();row._forgeStageLabel?.remove();row.remove();remove.remove();};card.append(remove);
 }
 const planned=Math.max(forgeSetCount(item),...itemLogs.map(x=>Number(x.set_number)||0));
 for(let i=1;i<=planned;i++)addLiveSet(i);
@@ -32556,7 +32599,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.16.6';
+ const version='2026.12.16.9';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33274,7 +33317,7 @@ function nutritionView(p,x){
 async function syncHydration(owner){const key='forge_water_goal_'+owner;let local=null;try{local=localStorage.getItem(key);}catch(e){}let g=await rpc('forge_hydration_goal_get_v1');if(uid()!==owner)throw Error('Account cambiato.');const n=Number(local);if(!g.goal_exists&&local!==null&&Number.isInteger(n)&&n>=100&&n<=10000){g=await rpc('forge_hydration_goal_save_v1',{p_target_ml:n,p_import_only:true});}if(uid()!==owner)throw Error('Account cambiato.');if(g.target_ml!=null){try{localStorage.setItem(key,String(g.target_ml));}catch(e){}}return g;}
 async function checkin(p,d,owner){
  const row=await R(own('forge_daily_checkin_v1').eq('log_date',d).maybeSingle());
- const box=block(p,'Il tuo benessere');note(box,'Facoltativo · salvataggio automatico');
+ const box=block(p,'Il tuo benessere');box.classList.add('forge-wellness-compact');note(box,'Facoltativo · salvataggio automatico');
  const status=E('p','','small');status.setAttribute('role','status');
  let chain=Promise.resolve();const fields={mood:row?.mood??null,sleep_minutes:row?.sleep_minutes??null};
  const aliveHere=()=>uid()===owner&&permitted()&&active===NAME&&box.isConnected;
@@ -33291,8 +33334,37 @@ async function supplementsPage(p,d,owner){const [ss,sl]=await Promise.all([R(own
 details(supplements,'Aggiungi integratore',async b=>{const n=field(b,'Nome'),q=field(b,'Quantità (testo)'),t=field(b,'Orario','time','08:00'),start=field(b,'Inizio','date',today()),days=weekday(b),rem=field(b,'Promemoria a questo orario','checkbox',false),notes=field(b,'Note','textarea');action(b,'Aggiungi',async()=>{await R(db.from('forge_supplements_v1').insert({owner_id:owner,name:str(n),quantity_text:q.value.trim()||null,scheduled_time:str(t),start_date:str(start),weekdays:days(),reminder_enabled:rem.checked,notes:notes.value.trim()||null}));p.replaceChildren();await supplementsPage(p,d,owner);});});
 details(supplements,'Gestisci integratori',async b=>{for(const x of await R(own('forge_supplements_v1').order('created_at',{ascending:false}))||[]){const c=block(b,x.name);const end=field(c,'Fine','date',x.end_date),rem=field(c,'Promemoria','checkbox',x.reminder_enabled);action(c,'Salva',async()=>{const saved=await R(db.from('forge_supplements_v1').update({end_date:end.value||null,reminder_enabled:rem.checked}).eq('id',x.id).eq('owner_id',owner).select('id').single());if(!saved?.id)throw Error('Modifica non confermata.');p.replaceChildren();await supplementsPage(p,d,owner);});}});}
 async function recovery(p,d){const data=await R(own('forge_daily_checkin_v1').gte('log_date',shift(d,-6)).lte('log_date',d).order('log_date',{ascending:false}));const b=block(p,'Recupero · ultimi 7 giorni');note(b,'Autovalutazioni, non indicazioni mediche. Giorni registrati: '+data.length);for(const [k,t] of [['sleep_minutes','Sonno medio'],['energy','Energia media'],['stress','Stress medio'],['recovery','Recupero medio'],['muscle_soreness','Indolenzimento medio']]){const a=data.map(x=>x[k]).filter(x=>x!=null).map(Number);const r=E('div',null,'fd-line');r.append(E('span',t),E('strong',a.length?(k==='sleep_minutes'?window.forgeDailyUX1512.sleepText(a.reduce((s,n)=>s+n,0)/a.length):val(a.reduce((s,n)=>s+n,0)/a.length)):'—'));b.append(r);}for(const x of data){const r=block(b,x.log_date);note(r,`Sonno ${window.forgeDailyUX1512.sleepText(x.sleep_minutes)} · Energia ${val(x.energy)} · Recupero ${val(x.recovery)} · Stress ${val(x.stress)}`);}}
+// Unified trophy gallery; only server-confirmed awards are presented as unlocked.
+function mountTrophyGallery(p,automatic,d,owner){
+ const gallery=E('details',null,'fd-box forge-challenge-accordion forge-trophy-gallery');
+ gallery.append(E('summary','Bacheca trofei · Galleria completa'));p.insertBefore(gallery,p.querySelector('.forge-challenge-accordion'));
+ const content=E('div');gallery.append(content);note(content,'Catalogo completo, trofei conquistati e obiettivi della settimana.');
+ let serial=0,loaded=false;const alive=()=>gallery.isConnected&&uid()===owner&&permitted()&&active===NAME;
+ const listOf=(x,keys)=>{if(typeof x==='string')x=JSON.parse(x);return Array.isArray(x)?x:keys.map(k=>x?.[k]).find(Array.isArray);};
+ const name=x=>[x.title,x.trophy_title,x.trophy_name,x.name,x.display_name].find(v=>typeof v==='string'&&v.trim());
+ const key=x=>String(x.trophy_key??x.key??x.trophy_id??x.id??'');
+ const won=x=>x.unlocked===true||x.earned===true||x.is_unlocked===true||x.is_earned===true||x.achieved===true||!!x.earned_at||!!x.unlocked_at||['unlocked','earned','completed'].includes(x.status);
+ function card(parent,x,status,share=false){const tile=E('div',null,'forge-gallery-tile');parent.append(tile);window.forgeDailyUX1512.decorate(tile,x.title,status==='won');tile.append(E('strong',x.title),E('small',[x.rarity,status==='won'?'Conquistato':status==='locked'?'Da conquistare':'Stato non verificato'].filter(Boolean).join(' · ')));if(share)action(tile,'Condividi',()=>{if(!alive())throw Error('Account cambiato.');window.forgeRelease1512.trophyStory(x.title);});}
+ // This preview reflects the currently selected week's real progress, not permanent awards.
+ const preview=E('div',null,'forge-gallery-preview');gallery.after(preview);for(const r of automatic.querySelectorAll('.forge-trophy')){const t=r.querySelector('strong')?.textContent?.replace(/^\S+\s+/,'');if(!t)continue;const n=E('div',null,'forge-gallery-preview-item');window.forgeDailyUX1512.decorate(n,t,r.classList.contains('forge-trophy-won'));n.append(E('small',t));preview.append(n);}
+ const target=E('div');content.append(target);
+ async function load(){const seq=++serial;target.replaceChildren(E('p','Caricamento galleria…','small'));const ok=()=>alive()&&gallery.open&&seq===serial;
+ try{const [catalog,room,community]=await Promise.allSettled([db.from('forge_ch3_trophies').select('*').limit(500),db.rpc('forge_ch3_trophy_room',{}),db.rpc('forge_ch33_v1',{p_action:'awards',p_payload:{}})]);if(!ok())return;
+ const unwrap=(r,keys)=>{if(r.status!=='fulfilled'||r.value.error)return null;return listOf(r.value.data,keys)||null;};
+ const cat=unwrap(catalog,[]),ownRoom=unwrap(room,['trophies','awards','rows','data']),awards=unwrap(community,['awards','trophies','rows','data']);target.replaceChildren();
+ if(!cat)note(target,'Catalogo non disponibile. Riprova.');if(!ownRoom)note(target,'Stato dei trofei personali non verificabile: non verranno indicati come conquistati.');if(!awards)note(target,'Premi Community 3.3 non disponibili.');
+ const catalogRows=(cat||[]).filter(x=>x.is_active!==false&&x.active!==false&&!x.archived_at&&name(x));const roomMap=new Map((ownRoom||[]).filter(x=>key(x)).map(x=>[key(x),x]));
+ const seen=new Set(),entries=[];for(const x of catalogRows){const k=key(x);if(k&&seen.has(k))continue;if(k)seen.add(k);const r=k?roomMap.get(k):null;entries.push({title:name(x),rarity:x.rarity,status:r?(won(r)?'won':(r.unlocked===false||r.earned===false||r.is_unlocked===false||r.is_earned===false||r.achieved===false||['locked','pending','in_progress'].includes(r.status))?'locked':'unknown'):'unknown'});}
+ for(const x of ownRoom||[]){if(!name(x)||seen.has(key(x)))continue;entries.push({title:name(x),rarity:x.rarity,status:won(x)?'won':'unknown'});}
+ const earned=(awards||[]).filter(x=>name(x));const search=field(target,'Cerca trofeo','search');const filter=select(target,'Visualizza',[['all','Tutti i trofei'],['won','Conquistati'],['locked','Da conquistare'],['unknown','Stato da verificare']],'all');const output=E('div');target.append(output);
+ function paint(){if(!ok())return;output.replaceChildren();const q=search.value.trim().toLocaleLowerCase('it-IT');const found=entries.filter(x=>(filter.value==='all'||x.status===filter.value)&&[x.title,x.rarity].join(' ').toLocaleLowerCase('it-IT').includes(q));note(output,`${found.length} trofei visualizzati · ${entries.length} nel catalogo e nella bacheca`);const grid=E('div',null,'forge-gallery-grid');output.append(grid);for(const x of found)card(grid,x,x.status,x.status==='won');if(!found.length)note(output,'Nessun trofeo corrispondente.');if(earned.length&&['all','won'].includes(filter.value)){const matches=earned.filter(x=>[name(x),x.rarity].join(' ').toLocaleLowerCase('it-IT').includes(q));if(matches.length){output.append(E('h4','Premi Community 3.3'));const g=E('div',null,'forge-gallery-grid');output.append(g);for(const x of matches)card(g,{title:name(x),rarity:x.rarity},'won',true);}}}search.oninput=filter.onchange=paint;paint();loaded=!!cat&&!!ownRoom&&!!awards;
+ if(!loaded)action(target,'Riprova',load);
+ }catch(e){if(ok()){target.replaceChildren(E('p','Galleria non disponibile: '+e.message,'small'));action(target,'Riprova',load);}}}
+ gallery.ontoggle=()=>{if(gallery.open){if(!loaded)load();}else{serial++;loaded=false;}};
+}
+
 async function challenges(p,d,owner){
- const b=block(p,'Sfide automatiche');note(b,'Trofei digitali · risultati aggiornati dagli allenamenti, senza inserimenti manuali.');
+ const b=block(p,'Sfide automatiche');b.classList.add('forge-challenges-compact');note(b,'Trofei digitali · risultati aggiornati dagli allenamenti, senza inserimenti manuali.');
  try{window.forgeIntelligence1612?.mountChallengeCatalog(p,db,owner,()=>uid()===owner&&permitted()&&active===NAME);window.forgeIntegrity1612?.mountCommunity(p,db,owner,()=>uid()===owner&&permitted()&&active===NAME);window.forgeCommunity33?.mount(p,db,owner,()=>uid()===owner&&permitted()&&active===NAME);}catch(e){console.warn('Forge Challenges 3: catalogo non disponibile',e);}
  const monday=shift(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7)),prev=shift(monday,-7),prevEnd=shift(monday,-1);
  function trophy(title,icon,goal,value,unit,done){const r=block(b,'');r.classList.add('forge-trophy');window.forgeDailyUX1512.decorate(r,title,done);r.append(E('strong',icon+'  '+title),E('p',done?'Trofeo sbloccato':'Trofeo da conquistare','small'));const bar=E('progress');bar.max=Math.max(1,goal);bar.value=Math.max(0,Math.min(goal,value));r.append(bar);note(r,`${val(value)} / ${val(goal)} ${unit}`);if(done){r.classList.add('forge-trophy-won');action(r,'Condividi trofeo',()=>{if(uid()!==owner)throw Error('Account cambiato.');window.forgeRelease1512.trophyStory(title);});}}
@@ -33300,7 +33372,8 @@ async function challenges(p,d,owner){
  const current=rows.filter(x=>x.training_date>=monday),past=rows.filter(x=>x.training_date<=prevEnd),sum=a=>a.reduce((n,x)=>n+Number(x.total_tonnage_kg||0),0),kg=sum(current),last=sum(past),days=current.filter(x=>Number(x.total_sessions)>0).length;
  note(b,'Settimana dal '+monday+' · obiettivi dimostrativi, non prescrizioni di allenamento.');trophy('Costanza','🏅',3,days,'giorni',days>=3);trophy('Forza · 10.000 kg','🏆',10000,kg,'kg',kg>=10000);if(last>0)trophy('Supera la settimana precedente','🥇',last,kg,'kg',kg>last);else note(b,'Progressione: disponibile dopo una settimana precedente con volume registrato.');
  }catch(e){note(b,'Sfide automatiche non disponibili: '+e.message);}
- const previous=E('details',null,'fd-box');previous.append(E('summary','Sfide personali già salvate'));p.append(previous);const old=E('div');previous.append(old);let loaded=false;previous.ontoggle=async()=>{if(!previous.open||loaded)return;loaded=true;try{await legacyChallenges(old,d,owner);}catch(e){loaded=false;note(old,e.message);}};
+ mountTrophyGallery(p,b,d,owner);
+ const previous=E('details',null,'fd-box forge-challenge-accordion');previous.append(E('summary','Sfide personali già salvate'));p.append(previous);const old=E('div');previous.append(old);let loaded=false;previous.ontoggle=async()=>{if(!previous.open||loaded)return;loaded=true;try{await legacyChallenges(old,d,owner);}catch(e){loaded=false;note(old,e.message);}};
 }
 async function legacyChallenges(p,d,owner){const c=await rpc('forge_challenges_dashboard_v1');const b=block(p,'Sfide personali');for(const x of asRows(c,'challenges')){const r=block(b,x.title||'Sfida');window.forgeDailyUX1512.decorate(r,x.title||x.challenge_type||'Sfida',x.status==='completed');if(x.status==='completed')action(r,'Condividi trofeo',()=>{if(uid()!==owner)throw Error('Account cambiato.');window.forgeRelease1512.trophyStory(x.title||'Sfida completata');});note(r,`${val(x.completed_days)} / ${val(x.target_days)} giorni · ${({completed:'Completata',active:'In corso',upcoming:'In programma',failed:'Terminata',expired:'Terminata'})[x.status]||x.status||''}`);if(x.start_date)note(r,`${x.start_date} – ${x.end_date}`);}if(!asRows(c,'challenges').length)note(b,'Non hai ancora sfide.');details(b,'Nuova sfida',async f=>{const t=field(f,'Titolo'),kind=select(f,'Tipo',[['daily_checkin','Check-in'],['training_days','Giorni di allenamento'],['hydration_logging','Registrazioni acqua']]),start=field(f,'Inizio','date',today()),end=field(f,'Fine','date',shift(today(),6)),n=field(f,'Giorni obiettivo','number',5,{min:1,max:31,step:1});action(f,'Crea sfida',async()=>{await R(db.from('forge_challenges_v1').insert({owner_id:owner,title:str(t),challenge_type:kind.value,start_date:str(start),end_date:str(end),target_days:requiredNum(n)}));p.replaceChildren();await challenges(p,d,owner);});});}
 async function achievements(p,d=today(),owner=uid()){const a=await rpc('forge_achievements_dashboard_v1');if(uid()!==owner)return;const medals=block(p,'Traguardi');if(!asRows(a,'achievements').length)note(medals,'Nessun traguardo disponibile.');for(const x of asRows(a,'achievements')){const r=block(medals,x.title||x.achievement_name||x.achievement_key||x.badge_name||'Riconoscimento');if(x.description)note(r,x.description);const n=x.current_value??x.progress_value??x.current_count??x.progress;const t=x.target_value??x.target_count??x.target;const unlocked=x.unlocked??x.earned??x.is_unlocked;window.forgeDailyUX1512.decorate(r,x.title||x.achievement_name||x.achievement_key||x.badge_name||'Riconoscimento',unlocked===true);note(r,`${unlocked===true?'✓ Sbloccata':unlocked===false?'In corso':''}${n!=null?' · '+val(n):''}${t!=null?' / '+val(t):''}`);if(unlocked===true){const owner=uid();action(r,'Condividi traguardo',()=>{if(uid()!==owner)throw Error('Account cambiato.');window.forgeRelease1512.trophyStory(x.title||x.achievement_name||x.achievement_key||x.badge_name||'Riconoscimento');});}}await window.forgeDailyUX1512.milestones(p,d,owner);}
@@ -34666,11 +34739,11 @@ const moods={0:'Male',3:'Così così',5:'Normale',8:'Bene',10:'Ottimo'};
 const dateShift=(d,n)=>{const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
 const permitted=(owner)=>!!owner&&user?.id===owner&&active==='Forge Daily'&&window.forgeCanOpenModule?.('Forge Daily');
 api.sleepEditor=(box,fields,save,status)=>{
- const title=E('h4','Quanto hai dormito?');box.append(title);
- const summary=E('strong',sleepText(fields.sleep_minutes),'fux-sleep-total');box.append(summary);
- const row=E('div',null,'fux-sleep-fields');box.append(row);
+ const sleep=E('div',null,'forge-sleep-compact');box.append(sleep);const title=E('h4','Quanto hai dormito?');sleep.append(title);
+ const summary=E('strong',sleepText(fields.sleep_minutes),'fux-sleep-total');sleep.append(summary);
+ const row=E('div',null,'fux-sleep-fields');sleep.append(row);
  const make=(label,max)=>{const l=E('label',label,'fd-field'),n=E('input');n.type='number';n.inputMode='numeric';n.min='0';n.max=String(max);n.step='1';n.required=true;l.append(n);row.append(l);return n;};
- const h=make('Ore',24),m=make('Minuti',59);const b=E('button','Salva sonno');b.type='button';box.append(b);
+ const h=make('Ore',24),m=make('Minuti',59);const b=E('button','Salva sonno');b.type='button';sleep.append(b);
  const paint=()=>{const v=fields.sleep_minutes;h.value=v==null?'':Math.floor(Number(v)/60);m.value=v==null?'':Number(v)%60;summary.textContent=sleepText(v);};paint();
  b.onclick=async()=>{if(b.disabled)return;const hours=Number(h.value),mins=Number(m.value);if(h.value===''||m.value===''||!h.checkValidity()||!m.checkValidity()||hours*60+mins>1440){status.textContent='Inserisci ore e minuti validi (0–24 ore, 0–59 minuti).';return;}b.disabled=h.disabled=m.disabled=true;try{await save('sleep_minutes',hours*60+mins,paint);}finally{b.disabled=h.disabled=m.disabled=false;}};
 };
@@ -34914,7 +34987,7 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.te
 const append=(p,t,v,c)=>{const n=el(t,v,c);p.append(n);return n;};
 const button=(p,t,fn)=>{const b=append(p,'button',t);b.type='button';b.onclick=fn;return b;};
 const date=s=>{const d=new Date(s);return Number.isFinite(d.getTime())?d.toLocaleDateString('it-IT',{timeZone:'Europe/Rome'}):'data non disponibile';};
-const special=item=>Array.isArray(item.set_plan)&&item.set_plan.length>1||/top\s*set|back[ -]?off|drop[ -]?set|stripping|rest[ -]?pause|cluster|superset|super serie|piramid|cedimento|amrap|isometri/i.test([item.training_method,item.instructions,item.repetitions,...(Array.isArray(item.set_plan)?item.set_plan.map(x=>x.training_method||x.repetitions):[])].join(' '))||!!(item.training_method&&!['standard','working','straight','straight_sets','normal','normale','serie tradizionali'].includes(norm(item.training_method)));
+const special=item=>!!(item.forge_advanced_v1&&item.forge_advanced_v1.method!=='standard')||Array.isArray(item.set_plan)&&item.set_plan.length>1||/top\s*set|back[ -]?off|drop[ -]?set|stripping|rest[ -]?pause|cluster|superset|super serie|piramid|cedimento|amrap|isometri/i.test([item.training_method,item.instructions,item.repetitions,...(Array.isArray(item.set_plan)?item.set_plan.map(x=>x.training_method||x.repetitions):[])].join(' '))||!!(item.training_method&&!['standard','working','straight','straight_sets','normal','normale','serie tradizionali'].includes(norm(item.training_method)));
 api.target=v=>{const m=String(v??'').trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);if(!m)return null;const a=Number(m[1]),b=Number(m[2]||m[1]);return a>0&&b>=a&&b<=100?{min:a,max:b}:null;};
 api.index=(sessions,logs,owner)=>{
  const bySession=new Map(sessions.filter(s=>s.client_id===owner&&s.status==='completed'&&s.forge_excluded_from_stats!==true&&s.finished_at).map(s=>[s.id,s]));
@@ -34922,7 +34995,7 @@ api.index=(sessions,logs,owner)=>{
  for(const x of logs){const s=bySession.get(x.session_id),key=norm(x.exercise_name);if(!s||x.client_id!==owner||x.completed!==true||!key||!x.id||seen.has(x.id)||!working(x))continue;seen.add(x.id);const groupKey=JSON.stringify([key,s.id]);let g=groups.get(groupKey);if(!g){g={key,s,items:new Set(),rows:new Map(),ambiguous:false};groups.set(groupKey,g);}g.items.add(x.workout_item_id||'unknown');const n=Number(x.set_number);if(!integer(n)||g.rows.has(n))g.ambiguous=true;else g.rows.set(n,x);}
  const byName=new Map();for(const g of groups.values()){if(!byName.has(g.key))byName.set(g.key,[]);byName.get(g.key).push(g);}for(const a of byName.values())a.sort((x,y)=>String(y.s.finished_at).localeCompare(String(x.s.finished_at))||String(y.s.id).localeCompare(String(x.s.id)));return byName;
 };
-api.lookup=(history,item,i)=>{const g=history?.get(norm(item.exercise_name))?.[0];if(!g||g.ambiguous||g.items.size!==1)return null;const row=g.rows.get(i);return row?{row,date:g.s.finished_at,session_id:g.s.id}:null;};
+api.lookup=(history,item,i)=>{const meta=item.forge_advanced_v1,stage=forgeAdvancedStage(item,i);for(const g of history?.get(norm(item.exercise_name))||[]){if(g.ambiguous||g.items.size!==1)continue;const row=g.rows.get(i);if(!row)continue;const old=row.forge_advanced_snapshot_v1;if(meta){if(!old||old.method!==meta.method||old.stage!==stage||stage==='extra'||(meta.method==='superset'&&Number(old.position)!==Number(meta.position)))continue;}else if(old&&old.method!=='standard')continue;return {row,date:g.s.finished_at,session_id:g.s.id};}return null;};
 api.decision=(item,i,previous,mode,target)=>{
  if(!previous||!working(previous.row))return null;
  const row=previous.row,range=api.target(target.repetitions),historical=Number(row.repetitions),prescribed=num(target.load_kg),complex=special(item)||!range;
@@ -34942,7 +35015,7 @@ api.history=async(db,owner,currentSession,valid)=>{
  if(!valid())throw Error('Sessione cambiata');
  const after=new Date(Date.now()-180*864e5).toISOString();
  const sessions=(await read(db.from('forge_workout_sessions').select('id,client_id,finished_at,status,forge_excluded_from_stats').eq('client_id',owner).eq('status','completed').not('finished_at','is',null).gte('finished_at',after).order('finished_at',{ascending:false}).order('id').limit(120))).filter(s=>s.id!==currentSession&&s.forge_excluded_from_stats!==true&&s.client_id===owner);
- let logs=[];for(let i=0;i<sessions.length;i+=40){const ids=sessions.slice(i,i+40).map(x=>x.id);for(let n=0;;n+=500){const rows=await read(db.from('forge_training_v6_set_logs').select('id,client_id,session_id,workout_item_id,exercise_name,set_number,repetitions,load_kg,rir,set_type,completed').eq('client_id',owner).eq('completed',true).in('session_id',ids).order('id').range(n,n+499));logs.push(...rows);if(rows.length<500)break;if(n>=9500)throw Error('Storico troppo esteso per il caricamento sicuro.');}}
+ let logs=[];for(let i=0;i<sessions.length;i+=40){const ids=sessions.slice(i,i+40).map(x=>x.id);for(let n=0;;n+=500){const rows=await read(db.from('forge_training_v6_set_logs').select('id,client_id,session_id,workout_item_id,exercise_name,set_number,repetitions,load_kg,rir,set_type,completed,forge_advanced_snapshot_v1').eq('client_id',owner).eq('completed',true).in('session_id',ids).order('id').range(n,n+499));logs.push(...rows);if(rows.length<500)break;if(n>=9500)throw Error('Storico troppo esteso per il caricamento sicuro.');}}
  return api.index(sessions,logs,owner);
 };
 api.mountSet=({row,item,i,rep,kg,rir,reference,saved,history,valid,mode,target})=>{
@@ -34983,16 +35056,17 @@ api.mountDashboard=(host,db,person,viewer,valid)=>{
 // A single lazy request for the active training session; exact-name matches only.
 api.exerciseAnalysis=async(db,owner,valid)=>{try{return await call(db,'forge_intel21_exercises_v1',{p_client:owner,p_days:180,p_load_step:null},valid);}catch(e){if(!['PGRST202','42883'].includes(e.code))throw e;return call(db,'forge_intel2_exercises',{p_client:owner,p_days:180,p_load_step:null},valid);}};
 api.mountExercise=(card,item,request,valid)=>{
+ if(item.forge_advanced_v1&&item.forge_advanced_v1.method!=='standard'){append(card,'p','Tecnica avanzata: usa i riferimenti per singola fase; suggerimenti generici di progressione sospesi.','small');return;}
  const d=append(card,'details',null,'forge-intel-exercise');append(d,'summary','Consigli Forge Intelligence');const out=append(d,'div');let loading=false,loaded=false;
  d.ontoggle=async()=>{if(!d.open||loading||loaded)return;loading=true;out.replaceChildren(el('p','Caricamento analisi…','small'));try{const data=await request();if(!valid()||!d.isConnected)return;out.replaceChildren();const a=rows(data);const matches=(a||[]).filter(x=>norm(x.exercise_name)===norm(item.exercise_name));if(matches.length!==1){append(out,'small','Nessuna analisi univoca per questo esercizio.');loaded=true;return;}fields(out,matches[0]);if(!out.children.length)append(out,'small','Dati di analisi non ancora disponibili.');append(out,'small','Indicazioni informative: nessuna modifica automatica del carico o della scheda.');loaded=true;}catch(e){if(valid()&&d.isConnected){out.replaceChildren(el('small','Analisi non disponibile. Riapri per riprovare.'));}}finally{loading=false;}};
 };
 // Challenges 3 catalog only: read known tables, do not create or join challenges without verified write contracts.
 api.mountChallengeCatalog=(p,db,owner,valid)=>{
- const d=append(p,'details',null,'forge-intel-panel');append(d,'summary','FORGE CHALLENGES 3.0 · Catalogo');const body=append(d,'div');append(body,'p','Esplora i modelli e i trofei disponibili nel catalogo. Non rappresentano trofei già conquistati.','small');let loaded=false;
+ const d=append(p,'details',null,'forge-intel-panel forge-challenge-accordion');append(d,'summary','Forge Challenges 3.0 · Catalogo');const body=append(d,'div');append(body,'p','Esplora i modelli e i trofei disponibili nel catalogo. Non rappresentano trofei già conquistati.','small');let loaded=false;
  const alive=()=>valid()&&d.isConnected&&user?.id===owner;
  const specs=[['forge_ch3_templates','Modelli sfida'],['forge_ch3_trophies','Catalogo trofei']];
  const actions=append(body,'div');const output=append(body,'div');let serial=0;
- async function show(table,label){const seq=++serial;output.replaceChildren(el('p','Caricamento catalogo…','small'));try{const r=await db.from(table).select('*').limit(200);if(r.error)throw r.error;if(!alive()||seq!==serial||!d.open)return;output.replaceChildren();const list=(r.data||[]).filter(x=>x.is_active!==false&&x.active!==false&&!x.archived_at);const named=list.map(x=>({title:[x.title,x.name,x.display_name,x.template_name,x.trophy_name,x.label].find(v=>typeof v==='string'&&v.trim()),category:typeof x.category==='string'?x.category:null,rarity:typeof x.rarity==='string'?x.rarity:null})).filter(x=>x.title);append(output,'strong',label);if(!named.length){append(output,'p',list.length?'Catalogo ricevuto: campi descrittivi da verificare.':'Nessun elemento visibile con questo account.','small');return;}const q=append(output,'input');q.type='search';q.placeholder='Cerca';const results=append(output,'div');const paint=()=>{results.replaceChildren();const found=named.filter(x=>norm([x.title,x.category,x.rarity].join(' ')).includes(norm(q.value)));append(results,'small',found.length+' elementi visibili');for(const x of found){const c=append(results,'div',null,'forge-intel-result');append(c,'strong',x.title);if(x.category||x.rarity)append(c,'small',[x.category,x.rarity].filter(Boolean).join(' · '));}};q.oninput=paint;paint();}catch(e){if(alive()&&seq===serial)output.replaceChildren(el('p','Catalogo non disponibile: '+(e.message||String(e)),'small'));}}
+ async function show(table,label){const seq=++serial;output.replaceChildren(el('p','Caricamento catalogo…','small'));try{const r=await db.from(table).select('*').limit(200);if(r.error)throw r.error;if(!alive()||seq!==serial||!d.open)return;output.replaceChildren();const list=(r.data||[]).filter(x=>x.is_active!==false&&x.active!==false&&!x.archived_at);const named=list.map(x=>({title:[x.title,x.name,x.display_name,x.template_name,x.trophy_name,x.label].find(v=>typeof v==='string'&&v.trim()),category:typeof x.category==='string'?x.category:null,rarity:typeof x.rarity==='string'?x.rarity:null})).filter(x=>x.title);append(output,'strong',label);if(!named.length){append(output,'p',list.length?'Catalogo ricevuto: campi descrittivi da verificare.':'Nessun elemento visibile con questo account.','small');return;}const q=append(output,'input');q.type='search';q.placeholder='Cerca';const results=append(output,'div');const paint=()=>{results.replaceChildren();const found=named.filter(x=>norm([x.title,x.category,x.rarity].join(' ')).includes(norm(q.value)));append(results,'small',found.length+' elementi visibili');for(const x of found){const c=append(results,'div',null,'forge-intel-result');if(table==='forge_ch3_trophies'){c.classList.add('forge-catalog-trophy');window.forgeDailyUX1512?.decorate(c,x.title,true);}append(c,'strong',x.title);if(x.category||x.rarity)append(c,'small',[x.category,x.rarity].filter(Boolean).join(' · '));}};q.oninput=paint;paint();}catch(e){if(alive()&&seq===serial)output.replaceChildren(el('p','Catalogo non disponibile: '+(e.message||String(e)),'small'));}}
  for(const [table,label] of specs)button(actions,label,()=>show(table,label));d.ontoggle=()=>{if(d.open&&!loaded){loaded=true;show(...specs[0]);}else if(!d.open){serial++;loaded=false;}};
 };
 })();
@@ -35015,7 +35089,7 @@ const text=(v,max)=>String(v||'').trim().slice(0,max);
 const titleOf=x=>[x.title,x.name,x.display_name,x.trophy_name,x.label].find(v=>typeof v==='string'&&v.trim());
 api.mount=(host,db,owner,valid)=>{
  if(host.querySelector(':scope > .forge-ch33'))return;
- const root=add(host,'details',null,'forge-ch33 fd-box');add(root,'summary','FORGE COMMUNITY 3.3 · Sfide aperte');
+ const root=add(host,'details',null,'forge-ch33 fd-box forge-challenge-accordion');add(root,'summary','Forge Community 3.3 · Sfide aperte');
  const body=add(root,'div');add(body,'p','Sfide della community, risultati verificati, classifiche e trofei. La partecipazione è volontaria; in classifica compare solo il nickname scelto.','small');
  const status=add(body,'p','','small ch33-status');status.setAttribute('role','status');const controls=add(body,'div',null,'ch33-actions'),content=add(body,'div');
  let generation=0,loaded=false,state=null,busy=false,catalogPromise=null;
@@ -35044,5 +35118,67 @@ api.mountSnapshot=(host,db,owner,session,valid)=>{if(host.querySelector(':scope 
 })();
 
 </script>
+<style id="forge-challenges-compact-1612">
+#forgeDailyConsolidated .forge-challenge-accordion .fi-row,#forgeDailyConsolidated .forge-challenge-accordion .forge-intel-result,#forgeDailyConsolidated .forge-challenge-accordion .ch33-card{margin:5px 0!important;padding:7px!important;}
+#forgeDailyConsolidated .forge-challenge-accordion .fi-row p,#forgeDailyConsolidated .forge-challenge-accordion .ch33-card p{margin:3px 0!important;line-height:1.35!important;font-size:12px!important;}
+#forgeDailyConsolidated .forge-challenge-accordion .forge-catalog-trophy{display:flow-root!important;min-height:54px!important;overflow:visible!important;}
+#forgeDailyConsolidated .forge-challenge-accordion .forge-catalog-trophy .fux-trophy-art{width:46px!important;height:46px!important;margin:0 8px 0 0!important;}
+#forgeDailyConsolidated .forge-challenge-accordion .forge-catalog-trophy strong,#forgeDailyConsolidated .forge-challenge-accordion .forge-catalog-trophy small{font-size:12px!important;line-height:1.35!important;}
+/* Forge Daily / Challenges: isolated compact layout, single owner for final styling. */
+html body #sectionCard #sectionContent #forgeDailyConsolidated{--fd-accent:#e9c675;font-size:13px!important;padding-bottom:4px!important;}
+html body #sectionCard:has(#forgeDailyConsolidated) #sectionText{font-size:12px!important;line-height:1.35!important;margin:4px 0 8px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-top{grid-template-columns:minmax(0,1fr) 64px!important;gap:6px!important;margin:0 0 5px!important;align-items:end!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-top input[type=date]{min-height:44px!important;height:44px!important;margin:2px 0 0!important;padding:5px 8px!important;font-size:15px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-top>button{height:44px!important;min-height:44px!important;font-size:13px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-tabgroup{margin:4px 0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-kicker{font-size:10px!important;letter-spacing:.6px!important;margin:4px 0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-tabgrid{gap:5px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-tabgrid button{min-height:44px!important;padding:5px 7px!important;gap:1px!important;border-radius:9px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-tabgrid button strong{font-size:13px!important;line-height:1.15!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-tabgrid button small{font-size:10px!important;line-height:1.15!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated details.fd-tabgroup>summary{min-height:36px!important;padding:8px 7px!important;font-size:11px!important;line-height:18px!important;margin:3px 0!important;border:1px solid #816d42!important;border-radius:9px!important;background:#17171a!important;color:#e9c675!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-body{margin:6px 0 0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .fd-section-title{font-size:16px!important;margin:5px 0!important;line-height:1.2!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-wellness-compact{padding:9px!important;margin:5px 0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-wellness-compact>h3{font-size:16px!important;margin:0 0 3px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-wellness-compact>p{font-size:11px!important;margin:4px 0!important;line-height:1.25!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-wellness-compact h4{font-size:13px!important;margin:8px 0 4px!important;line-height:1.25!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-wellness-choices{gap:3px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-wellness-choices button{font-size:10px!important;min-height:44px!important;padding:3px 1px!important;line-height:1.15!important;border-radius:8px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-sleep-compact{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:4px 8px;align-items:center;margin-top:8px;padding-top:5px;border-top:1px solid #5b4b30;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-sleep-compact>h4{grid-column:1/-1;margin:0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-sleep-compact .fux-sleep-total{font-size:24px!important;margin:0!important;white-space:nowrap;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-sleep-compact .fux-sleep-fields{gap:5px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-sleep-compact .fd-field{font-size:11px!important;margin:0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-sleep-compact input{height:44px!important;min-height:44px!important;margin:2px 0 0!important;padding:4px 6px!important;font-size:16px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-sleep-compact>button{grid-column:1/-1;margin:2px 0 0!important;min-height:44px!important;padding:5px!important;font-size:13px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated details.forge-challenge-accordion{box-sizing:border-box!important;width:100%!important;max-width:100%!important;margin:5px 0!important;padding:0!important;border:1px solid #816d42!important;border-radius:10px!important;background:#17171a!important;min-height:0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated details.forge-challenge-accordion>summary{display:list-item!important;list-style-position:inside!important;box-sizing:border-box!important;min-height:44px!important;height:auto!important;margin:0!important;padding:11px 9px!important;font-family:inherit!important;font-size:13px!important;font-weight:700!important;line-height:20px!important;letter-spacing:0!important;text-transform:none!important;color:#e9c675!important;background:#17171a!important;border:0!important;border-radius:10px!important;box-shadow:none!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated details.forge-challenge-accordion[open]>summary{border-bottom:1px solid #55472f!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated details.forge-challenge-accordion>summary::marker{color:#e9c675!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact{padding:7px!important;margin:5px 0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact>h3{font-size:15px!important;margin:0 0 3px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact>p{font-size:11px!important;margin:4px 0!important;line-height:1.25!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact .forge-trophy{display:grid!important;grid-template-columns:52px minmax(0,1fr) auto!important;grid-template-rows:auto auto auto auto!important;gap:2px 7px!important;margin:5px 0!important;padding:7px!important;min-height:0!important;overflow:visible!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact .forge-trophy>canvas{grid-column:1!important;grid-row:1/5!important;float:none!important;width:52px!important;height:52px!important;margin:0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact .forge-trophy>strong{grid-column:2/-1!important;grid-row:1!important;font-size:13px!important;line-height:1.2!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact .forge-trophy>p{font-size:11px!important;line-height:1.2!important;margin:0!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact .forge-trophy>p:first-of-type{grid-column:2/-1!important;grid-row:2!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact .forge-trophy>progress{grid-column:2/-1!important;grid-row:3!important;height:6px!important;margin:2px 0!important;width:100%!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact .forge-trophy>p:nth-of-type(2){grid-column:2!important;grid-row:4!important;align-self:center!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-challenges-compact .forge-trophy>button{grid-column:3!important;grid-row:4!important;width:auto!important;min-height:44px!important;margin:0!important;padding:4px 7px!important;font-size:11px!important;line-height:1.15!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-preview{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 8px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-trophy-gallery:not([open])+.forge-gallery-preview{display:grid!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-trophy-gallery[open]+.forge-gallery-preview{display:none!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-preview-item,html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-tile{min-width:0;text-align:center;border:1px solid #645438;border-radius:9px;padding:5px;background:#17171a;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-tile{display:flex;flex-direction:column;align-items:center;gap:3px;overflow-wrap:anywhere;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-tile canvas,html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-preview-item canvas{display:block;float:none!important;width:52px!important;height:52px!important;margin:0 auto 2px!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-tile strong{font-size:11px!important;line-height:1.25!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-tile small,html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-preview-item small{display:block;font-size:10px!important;line-height:1.2!important;}
+html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-tile button{font-size:10px!important;min-height:44px!important;margin:0!important;padding:4px!important;}
+@media(max-width:350px){html body #sectionCard #sectionContent #forgeDailyConsolidated .forge-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+</style>
 </body>
 </html>
