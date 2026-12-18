@@ -511,7 +511,7 @@ async function forgeEditExisting(c,id,uid,refresh){
  const changes=[];const dayChanges=[];const pendingAdds=[];let dayBusy=false;
  const advanced=add(overlay,'button','Smart Program Editor · dividi giornate / tecniche');advanced.type='button';advanced.onclick=async()=>{if(!confirm('Aprire l’editor avanzato? Le modifiche non salvate in questa schermata verranno scartate.'))return;advanced.disabled=true;try{await forgeAdvancedEditor(c,id,uid,refresh);overlay.remove();}catch(e){alert(e.message||String(e));advanced.disabled=false;}};
  function renderExistingDay(day){const section=add(overlay,'details');section.open=true;add(section,'summary',day.title);const dayTitle=field(section,'Nome giornata',day.title);dayChanges.push(()=>({id:day.id,title:dayTitle.value.trim()}));
- for(const x of day.exercises){const card=add(section,'div');card.className='item';add(card,'strong',x.exercise_name);if(x.forge_advanced_v1){add(card,'p','Tecnica: '+x.forge_advanced_v1.method+' · modifica nello Smart Program Editor.');for(const b of forgeSetBlocks(x))add(card,'small',(forgeAdvancedStageLabels[b.stage]||'Serie')+' · '+b.sets+' × '+b.repetitions+' · '+(b.load_kg??'—')+' kg');continue;}const name=field(card,'Nome esercizio',x.exercise_name);window.forgeAttachExerciseMedia?.(card,x);name.addEventListener('change',()=>window.forgeAttachExerciseMedia?.(card,{exercise_name:name.value.trim()}));const controls={};
+ for(const x of day.exercises){const card=add(section,'div');card.className='item';add(card,'strong',x.exercise_name);if(x.forge_advanced_v1){add(card,'p','Tecnica: '+x.forge_advanced_v1.method+' · modifica nello Smart Program Editor.');for(const b of forgeSetBlocks(x))add(card,'small',(forgeAdvancedStageLabels[b.stage]||'Serie')+' · '+b.sets+' × '+b.repetitions+' · '+(b.load_kg??'—')+' kg');continue;}const name=field(card,'Nome esercizio',x.exercise_name);window.forgeAttachExerciseMedia?.(card,x);name.addEventListener('change',()=>window.forgeAttachExerciseMedia?.(card,{exercise_name:name.value.trim()}));const pick=add(card,'button','Scegli esercizio per gruppo');pick.type='button';pick.onclick=()=>window.forgeRelease1512.pickExercise(c,name.value,a=>{name.value=a.exercise_name;name.dispatchEvent(new Event('change',{bubbles:true}));window.forgeAttachExerciseMedia?.(card,a);});window.forgeExerciseFinder182?.label(card,c,()=>name.value,null,{anchor:name.parentElement,input:name});const controls={};
  for(const [key,label,type] of [['sets','Serie','number'],['repetitions','Ripetizioni','text'],['load_kg','Carico kg','number'],['rest_seconds','Recupero sec','number'],['rir','RIR','number'],['tempo','Tempo','text'],['training_method','Metodo','text'],['progression_rule','Progressione','text'],['instructions','Istruzioni','textarea'],['video_url','Video URL','text']])controls[key]=field(card,label,x[key],type);
  const blocks=[];const keys=['sets','repetitions','load_kg','rest_seconds','rir'];
  const plan=forgeSetBlocks(x);for(const k of keys)controls[k].value=plan[0][k]??'';
@@ -523,7 +523,7 @@ async function forgeEditExisting(c,id,uid,refresh){
  }
  const addNew=add(section,'button','+ Aggiungi esercizio');addNew.type='button';
  const topAdd=add(section,'button','+ Aggiungi esercizio');topAdd.type='button';section.insertBefore(topAdd,dayTitle.parentElement.nextSibling);topAdd.onclick=()=>addNew.click();
- addNew.onclick=()=>{const card=add(section,'div');card.className='item';section.insertBefore(card,addNew);add(card,'strong','Nuovo esercizio');const name=field(card,'Nome esercizio','');const choose=add(card,'button','Cerca esercizio nel catalogo');choose.type='button';choose.onclick=()=>window.forgeRelease1512.pickExercise(c,name.value,a=>{name.value=a.exercise_name;window.forgeAttachExerciseMedia?.(card,a);});const f={sets:field(card,'Serie',3,'number'),repetitions:field(card,'Ripetizioni / durata','10'),rest_seconds:field(card,'Recupero sec',90,'number'),load_kg:field(card,'Carico kg','','number'),rir:field(card,'RIR','','number'),instructions:field(card,'Istruzioni','','textarea')};const entry={day:day.id,read:()=>{const num=k=>f[k].value===''?null:Number(f[k].value);const a={p_workout_day_id:day.id,p_exercise_name:name.value.trim(),p_sets:num('sets'),p_repetitions:f.repetitions.value.trim(),p_rest_seconds:num('rest_seconds'),p_load_kg:num('load_kg'),p_rir:num('rir'),p_instructions:f.instructions.value.trim()||null};if(!a.p_exercise_name||!a.p_repetitions||!Number.isInteger(a.p_sets)||a.p_sets<1||a.p_sets>100||a.p_rest_seconds!==null&&(!Number.isInteger(a.p_rest_seconds)||a.p_rest_seconds<0||a.p_rest_seconds>3600)||a.p_load_kg!==null&&(a.p_load_kg<0||a.p_load_kg>2000)||a.p_rir!==null&&(a.p_rir<0||a.p_rir>10))throw Error('Controlla i dati del nuovo esercizio.');return a;},card};pendingAdds.push(entry);const rm=add(card,'button','Rimuovi nuovo esercizio');rm.type='button';rm.className='secondary';rm.onclick=()=>{pendingAdds.splice(pendingAdds.indexOf(entry),1);card.remove();};name.focus();card.scrollIntoView({block:'center',behavior:'smooth'});};
+ addNew.onclick=()=>{const card=add(section,'div');card.className='item';section.insertBefore(card,addNew);add(card,'strong','Nuovo esercizio');const name=field(card,'Nome esercizio','');const choose=add(card,'button','Scegli esercizio per gruppo');choose.type='button';choose.onclick=()=>window.forgeRelease1512.pickExercise(c,name.value,a=>{name.value=a.exercise_name;name.dispatchEvent(new Event('input',{bubbles:true}));window.forgeAttachExerciseMedia?.(card,a);});name.addEventListener('change',()=>window.forgeAttachExerciseMedia?.(card,{exercise_name:name.value.trim()}));window.forgeExerciseFinder182?.label(card,c,()=>name.value,null,{anchor:name.parentElement,input:name});const f={sets:field(card,'Serie',3,'number'),repetitions:field(card,'Ripetizioni / durata','10'),rest_seconds:field(card,'Recupero sec',90,'number'),load_kg:field(card,'Carico kg','','number'),rir:field(card,'RIR','','number'),instructions:field(card,'Istruzioni','','textarea')};const entry={day:day.id,read:()=>{const num=k=>f[k].value===''?null:Number(f[k].value);const a={p_workout_day_id:day.id,p_exercise_name:name.value.trim(),p_sets:num('sets'),p_repetitions:f.repetitions.value.trim(),p_rest_seconds:num('rest_seconds'),p_load_kg:num('load_kg'),p_rir:num('rir'),p_instructions:f.instructions.value.trim()||null};if(!a.p_exercise_name||!a.p_repetitions||!Number.isInteger(a.p_sets)||a.p_sets<1||a.p_sets>100||a.p_rest_seconds!==null&&(!Number.isInteger(a.p_rest_seconds)||a.p_rest_seconds<0||a.p_rest_seconds>3600)||a.p_load_kg!==null&&(a.p_load_kg<0||a.p_load_kg>2000)||a.p_rir!==null&&(a.p_rir<0||a.p_rir>10))throw Error('Controlla i dati del nuovo esercizio.');return a;},card};pendingAdds.push(entry);const rm=add(card,'button','Rimuovi nuovo esercizio');rm.type='button';rm.className='secondary';rm.onclick=()=>{pendingAdds.splice(pendingAdds.indexOf(entry),1);card.remove();};name.focus();card.scrollIntoView({block:'center',behavior:'smooth'});};
  return section;
  }
  for(const day of d.days)renderExistingDay(day);
@@ -5500,7 +5500,8 @@ function trainingCatalog(root){
   );
 
   root.append(panel);
-
+  const finderHost=el('div');search.before(finderHost);
+  window.forgeExerciseFinder182?.mount(finderHost,db,{searchInput:search,valid:()=>panel.isConnected&&active==='Allenamento',onSelect:x=>{search.value=x.name;find.click();},onResults:(items,context)=>{if(context.group&&!context.term)result.replaceChildren();}});
 }
 
 /* APERTURA SCHEDE PDF PRIVATE */
@@ -9230,7 +9231,7 @@ async function trainingBuilderT12(root){
       searchButton,
       results
     );
-
+    details.append(button('Scegli esercizio per gruppo',()=>execute(async()=>{window.forgeExerciseFinder182.open(db,search.value,a=>{name.value=a.exercise_name;results.replaceChildren(el('p','Selezionato: '+a.exercise_name,'success'));window.forgeAttachExerciseMedia?.(details,a);},()=>current()&&details.isConnected);}), 'secondary'));
     fieldT12(details,'Esercizio',name);
     fieldT12(details,'Serie',sets);
     fieldT12(details,'Ripetizioni',reps);
@@ -10395,6 +10396,7 @@ api.render=(host,data,context={})=>{
   add(box,'p',data.unknown+' senza distretto · '+data.duplicates+' con associazioni duplicate · '+data.volumeErrors+' differenze di volume'+(data.viewAvailable?' · '+data.missing+' assenti nella vista':' · verifica della vista incompleta')+(data.rawDuplicates?' · '+data.rawDuplicates+' righe duplicate nella lettura dei log':''),'fi-warning');
  }
  if(!db||!person||!viewer||!data.viewAvailable||!data.unknown)return box;
+ if(role!=='admin'){add(box,'p','Le associazioni mancanti possono essere verificate dal coach.');return box;}
  // A user-confirmed mapping only. No automatic rewriting of historical classifications.
  const unknown=new Map();for(const x of data.rows){if(x.muscle_group!==UNKNOWN||x.classification_state==='conflict'||x.classification_state==='duplicate'||!String(x.exercise_name||'').trim())continue;const name=String(x.exercise_name).trim();const key=norm(name);const a=unknown.get(key)||{name,sets:0,kg:0};a.sets++;a.kg+=x.volume_kg;unknown.set(key,a);}
  const alive=()=>box.isConnected&&valid()&&user?.id===viewer;
@@ -10789,7 +10791,7 @@ function forgeRestMount(parent,id,owner){
  const validSeconds=n=>Number.isInteger(n)&&n>=1&&n<=3600;
  let manual=prefs.get(owner)??0;try{const n=Number(localStorage.getItem(prefKey));if(validSeconds(n))manual=n;}catch(e){}
  const remember=n=>{manual=validSeconds(n)?n:0;prefs.set(owner,manual);try{if(manual)localStorage.setItem(prefKey,String(manual));else localStorage.removeItem(prefKey);}catch(e){}};
- const root=document.createElement("div");root.className="ftCard forge-rest-card forge-rest-live";
+ const root=document.createElement("div");root.className="ftCard forge-rest-card forge-rest-live";root.dataset.forgeClockOwner=owner;
  const head=document.createElement("div");head.className="forge-rest-head";
  const caption=document.createElement("strong");caption.textContent="Recupero";
  const clock=document.createElement("span");clock.setAttribute("role","timer");clock.textContent="01:30";
@@ -10809,8 +10811,8 @@ function forgeRestMount(parent,id,owner){
  function draw(){if(!root.isConnected||typeof user!=="undefined"&&user?.id!==owner){clearInterval(state.tick);return;}
   if(state.deadline&&state.deadline<=Date.now()){state.deadline=0;state.finished=true;save();clearInterval(state.tick);try{navigator.vibrate?.(150);}catch(e){}}
   const left=state.deadline?Math.max(0,Math.ceil((state.deadline-Date.now())/1000)):state.paused;
-  clock.textContent=state.finished?"Terminato":format(left||Math.max(0,Math.floor(Number(duration.value)||0)));
-  pause.textContent=state.paused?"Riprendi":"Pausa";pause.disabled=!state.deadline&&!state.paused;
+  const value=state.finished?"Terminato":format(left||Math.max(0,Math.floor(Number(duration.value)||0)));if(clock.textContent!==value)clock.textContent=value;
+  const pauseLabel=state.paused?"Riprendi":"Pausa",pauseDisabled=!state.deadline&&!state.paused;if(pause.textContent!==pauseLabel)pause.textContent=pauseLabel;if(pause.disabled!==pauseDisabled)pause.disabled=pauseDisabled;
  }
  function run(){clearInterval(state.tick);draw();if(state.deadline)state.tick=setInterval(draw,250);}
  function begin(seconds,updateDuration=true){if(!Number.isFinite(seconds)||seconds<=0||seconds>3600)return;if(updateDuration)duration.value=String(Math.ceil(seconds));state.finished=false;state.paused=0;state.deadline=Date.now()+Math.ceil(seconds)*1000;save();run();}
@@ -10856,7 +10858,8 @@ function addExercise(item={}){
  const row=document.createElement("div");row.className="ftCard forge-adaptive-item";list.append(row);
  const name=field(row,"Esercizio",item.exercise_name||"");name.maxLength=160;
  const search=document.createElement("div");row.append(search);
- button("Cerca nel catalogo",async()=>{if(name.value.trim().length<2)throw Error("Inserisci almeno due caratteri.");const data=await rpc("forge_training_v8_search_exercises",{p_search:name.value.trim(),p_limit:12});search.replaceChildren();for(const x of data||[]){const label=x.exercise_name||x.name||x.title;if(label)button(label,()=>{name.value=label;search.replaceChildren();},search);}if(!search.children.length)search.textContent="Nessuna corrispondenza: puoi usare il nome inserito.";},row);
+ button("Scegli esercizio per gruppo",()=>window.forgeExerciseFinder182.open(db,name.value,x=>{name.value=x.exercise_name;name.dispatchEvent(new Event('input',{bubbles:true}));search.replaceChildren();},()=>row.isConnected&&uid===owner&&user?.id===owner),row);
+ window.forgeExerciseFinder182?.label(row,db,()=>name.value,null,{anchor:name.parentElement,input:name});
  const sets=field(row,"Serie",item.sets??3,"number"),reps=field(row,"Ripetizioni / durata",item.repetitions??"10"),kg=field(row,"Carico kg",item.load_kg??"","number"),rir=field(row,"RIR",item.rir??"","number"),rest=field(row,"Recupero secondi",item.rest_seconds??90,"number"),notes=field(row,"Note",item.instructions??"");
  const entry={row,read(){const n=name.value.trim(),s=Number(sets.value),r=reps.value.trim(),k=kg.value===""?null:Number(kg.value),ri=rir.value===""?null:Number(rir.value),rs=rest.value===""?null:Number(rest.value);if(!n||!r||!Number.isInteger(s)||s<1||s>100||k!==null&&(!Number.isFinite(k)||k<0||k>2000)||ri!==null&&(!Number.isFinite(ri)||ri<0||ri>10)||rs!==null&&(!Number.isInteger(rs)||rs<0||rs>3600))throw Error("Controlla i dati di "+(n||"ogni esercizio"));return {exercise_name:n,sets:s,repetitions:r,load_kg:k,rir:ri,rest_seconds:rs,instructions:notes.value.trim()||null};}};
  entries.push(entry);button("Rimuovi esercizio",()=>{entries.splice(entries.indexOf(entry),1);row.remove();},row);
@@ -11170,7 +11173,8 @@ if(liveEditable){
  const h=document.createElement("h3");h.textContent="Aggiungi esercizio";addCard.append(h);
  const name=document.createElement("input");name.placeholder="Nome esercizio";name.maxLength=160;name.setAttribute("aria-label","Nome esercizio");addCard.append(name);
  const results=document.createElement("div");addCard.append(results);
- button("Cerca nel catalogo",async()=>{const q=name.value.trim();if(q.length<2)throw Error("Inserisci almeno due caratteri.");const data=await rpc("forge_training_v8_search_exercises",{p_search:q,p_limit:12});if(!addCard.isConnected)return;results.replaceChildren();for(const x of data||[]){const label=x.exercise_name||x.name||x.title;if(label)button(label,()=>{name.value=label;results.replaceChildren();},results);}if(!results.children.length)results.textContent="Nessuna corrispondenza: usa il nome inserito.";},addCard);
+ button("Scegli esercizio per gruppo",()=>window.forgeExerciseFinder182.open(db,name.value,x=>{name.value=x.exercise_name;name.dispatchEvent(new Event('input',{bubbles:true}));results.replaceChildren();},()=>addCard.isConnected&&sessionId===activeSession&&uid===activeOwner&&user?.id===activeOwner),addCard);
+ window.forgeExerciseFinder182?.label(addCard,db,()=>name.value,null,{anchor:name,input:name});
  button("+ Aggiungi e registra le serie",async()=>{
   const n=name.value.trim();if(!n)throw Error("Inserisci il nome dell'esercizio.");
   if(adding||sessionId!==activeSession||uid!==activeOwner||user?.id!==activeOwner||!addCard.isConnected)throw Error("Sessione non più attiva.");
@@ -11179,7 +11183,7 @@ if(liveEditable){
    const id=await rpc("forge_v4_add_workout_item",{p_workout_day_id:dayId,p_exercise_name:n,p_exercise_order:order,p_sets:1,p_repetitions:"10",p_rest_seconds:90});
    if(typeof id!=="string"||!id)throw Error("Esercizio non identificato: riapri l'allenamento prima di riprovare.");
    if(sessionId!==activeSession||uid!==activeOwner||!addCard.isConnected)return;
-   const item={id,exercise_name:n,exercise_order:order,sets:1,repetitions:"10",rest_seconds:90};activeItems.push(item);const card=renderLiveItem(item);name.value="";results.replaceChildren();message("Esercizio aggiunto.");card.scrollIntoView({block:"nearest",behavior:"smooth"});
+   const item={id,exercise_name:n,exercise_order:order,sets:1,repetitions:"10",rest_seconds:90};activeItems.push(item);const card=renderLiveItem(item);name.value="";name.dispatchEvent(new Event("input",{bubbles:true}));results.replaceChildren();message("Esercizio aggiunto.");card.scrollIntoView({block:"nearest",behavior:"smooth"});
   }finally{adding=false;}
  },addCard);
 }
@@ -11193,6 +11197,7 @@ card.innerHTML=`
 `;
 liveList.appendChild(card);
 if(window.forgeAttachExerciseMedia)window.forgeAttachExerciseMedia(card,item);
+window.forgeExerciseFinder182?.label(card,db,item.exercise_name,item.exercise_id);
 try{window.forgeIntelligence1612?.mountExercise(card,item,getSmartAnalysis,historyValid);window.forgeIntegrity1612?.mountPrescription(card,db,item,historyValid);}catch(e){console.warn("Forge Intelligence: analisi esercizio non disponibile",e);}
 
 const advancedMeta=item.forge_advanced_v1;
@@ -12735,42 +12740,24 @@ const row=E("div",undefined,box,"f17-row");
 const name=field(
 row,"Esercizio libero o da catalogo",
 "text",x.exercise_name,v=>{
+if(x.exercise_name!==v){x.muscle_group="";delete x.exercise_id;delete x.custom_exercise_id;groupInput.value="";}
 x.exercise_name=v;
-delete x.exercise_id;
-delete x.custom_exercise_id;
+if(!v.trim())window.forgeAttachExerciseMedia?.(row,{exercise_name:''});
 }
 );
 
-const results=E("div",undefined,row);
-
-B(row,"Cerca nel catalogo",async()=>{
-const data=await rpc(
-"forge_training_v8_search_exercises",{
-p_search:name.value,
-p_limit:15
-});
-results.replaceChildren();
-
-if(!data.length)
-E("p","Nessun risultato. Usa il nome libero.",results);
-
-data.forEach(a=>{
-const label=a.exercise_name||a.name||a.title;
-if(!label)return;
-
-B(results,label,()=>{
-x.exercise_name=label;
-name.value=label;
-if(a.id)x.exercise_id=a.id;
-x.muscle_group=a.muscle_group||"";
-renderEditor();
-},"secondary");
-});
-},"secondary");
+const results=E("div",undefined,row,"f84results");
+const chooseCatalog=a=>{if(!row.isConnected)return;x.exercise_name=a.exercise_name;name.value=a.exercise_name;x.exercise_id=a.id;delete x.custom_exercise_id;x.muscle_group=a.original_group||a.muscle_group||"";renderEditor();};
+const catalogClient=c;
+B(row,"Scegli esercizio per gruppo",()=>window.forgeExerciseFinder182.open(catalogClient,name.value,chooseCatalog,()=>row.isConnected),"secondary");
+window.forgeExerciseFinder182?.suggest(name,results,catalogClient,chooseCatalog,()=>row.isConnected);
+name.addEventListener('change',()=>window.forgeAttachExerciseMedia?.(row,{exercise_name:name.value.trim(),exercise_id:x.exercise_id}));
 
 if(x.exercise_name)window.forgeAttachExerciseMedia?.(row,x);
-field(row,"Gruppo muscolare","text",
-x.muscle_group,v=>x.muscle_group=v);
+const groupInput=field(row,"Gruppo muscolare","text",x.muscle_group,v=>x.muscle_group=v);
+window.forgeExerciseFinder182?.label(row,catalogClient,()=>name.value,()=>x.exercise_id,{anchor:name,input:name,onMatch:a=>{
+ if(!x.muscle_group&&!x.custom_exercise_id&&row.isConnected){x.muscle_group=a.original_group||a.muscle_group||'';groupInput.value=x.muscle_group;}
+}});
 
 field(row,"Variante","text",
 x.variant,v=>x.variant=v);
@@ -15250,6 +15237,8 @@ async function videoPanel(root){
 
  const results=E("div","",root);
  const gallery=E("div","",root);
+ let selectedCatalogId=null,catalogFilterIds=null,galleryNameFallback=false;
+ const finderHost=E('div','',root);search.before(finderHost);
 
  let selected=null;
  let uploadBox=null;
@@ -15497,7 +15486,7 @@ async function videoPanel(root){
  const groupQueries=[['dorsali','schiena','back'],['petto','pettorali','chest'],['bicipiti','bicipite','biceps'],['tricipiti','tricipite','triceps'],['spalle','deltoidi','shoulder'],['gambe','quadricipiti','quadriceps'],['femorali','hamstring'],['glutei','gluteo','glutes'],['polpacci','calf','calves'],['addominali','core','abs'],['cardio']];const exerciseAliases=[['lat machine','lat pulldown','pulldown','lat'],['pulley','seated cable row','low row'],['panca piana','bench press','flat bench press'],['panca inclinata','incline bench press'],['alzate laterali','lateral raise'],['pressa','leg press'],['leg curl','hamstring curl'],['cyclette','exercise bike','stationary bike'],['tapis roulant','treadmill']];const matchGroup=(text,t)=>(' '+text+' ').includes(' '+t+' ');
  function near(a,b){if(a.length<4||b.length<4||Math.abs(a.length-b.length)>1)return false;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue;}if(++d>1)return false;if(a.length>=b.length)i++;if(b.length>=a.length)j++;}return d+(a.length-i)+(b.length-j)<=1;}
  function scoreVideo(v,term){if(!term)return 1;const {titleNorm:title,nameNorm:name,muscleNorm:muscle,searchNorm:text}=v;if(title===term||name===term)return 100;if(title.includes(term)||name.includes(term))return 80;if(muscle.includes(term))return 65;if(term.split(' ').every(t=>text.includes(t)))return 55;for(const group of exerciseAliases){if(group.includes(term)&&group.some(t=>matchGroup(text,t)))return 45;}for(let i=0;i<groupQueries.length;i++){if(groupQueries[i].includes(term)&&aliasGroups[i].some(t=>matchGroup(text,t)))return 35;}if(term.split(' ').every(t=>text.split(' ').some(w=>w===t||near(w,t))))return 20;return 0;}
- let cached=null,pending=null,generation=0,limit=30,debounce=null,metadataWarning=false;
+ let cached=null,pending=null,generation=0,limit=30,metadataWarning=false;
  const live=()=>root.isConnected&&user?.id===me.id&&role===panelRole;
  async function fetchVideoData(){if(cached)return cached;if(pending)return pending;pending=(async()=>{const rows=[];for(let i=0;;i+=250){if(!live())throw Error('Schermata cambiata.');let q=db.from('exercise_videos').select('id,exercise_id,title,description,storage_path,storage_bucket,published,external_url').is('archived_at',null).order('created_at',{ascending:false}).order('id').range(i,i+249);if(!admin)q=q.eq('published',true);const r=await q;if(r.error)throw r.error;rows.push(...(r.data||[]));if((r.data||[]).length<250)break;}
  const ids=[...new Set(rows.map(v=>v.exercise_id).filter(Boolean))],meta=new Map();metadataWarning=false;
@@ -15508,7 +15497,7 @@ async function videoPanel(root){
  const seq=++generation;if(!cached)gallery.replaceChildren(E('p','Caricamento video…',undefined,'small'));
  const data=await fetchVideoData();if(!live()||seq!==generation)return;
  gallery.replaceChildren(E('h3','Video disponibili'));
- const term=normVideo(search.value),ranked=data.filter(v=>v.storage_path||v.external_url).map(v=>({v,score:scoreVideo(v,term)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+ const term=normVideo(search.value),ranked=data.filter(v=>(v.storage_path||v.external_url)&&(!selectedCatalogId||v.exercise_id===selectedCatalogId)).map(v=>({v,score:selectedCatalogId?1:catalogFilterIds?(catalogFilterIds.has(v.exercise_id)?110:galleryNameFallback?scoreVideo(v,term):0):scoreVideo(v,term)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
  const rows=ranked.slice(0,limit).map(x=>x.v);
  E('p',`${ranked.length} risultati · ${rows.length} visualizzati`,gallery,'small');
  if(metadataWarning)E('p','Alcuni gruppi muscolari non sono disponibili: ricerca per titolo comunque attiva.',gallery,'small');
@@ -15681,24 +15670,14 @@ async function videoPanel(root){
 
  }
 
- B(root,"Cerca e aggiorna",async()=>{
-
- await Promise.allSettled([searchExercises(),loadGallery(true)]).then(rs=>{const failed=rs.find(x=>x.status==='rejected');if(failed)throw failed.reason;});
-
- },"secondary");
-
- search.oninput=()=>{clearTimeout(debounce);limit=30;request++;generation++;results.replaceChildren();debounce=setTimeout(()=>{if(!live())return;loadGallery().catch(e=>{if(live())gallery.replaceChildren(E('p',e.message||'Ricerca non disponibile'));});searchExercises().catch(e=>{if(live())results.replaceChildren(E('p',e.message||'Ricerca esercizio non disponibile'));});},150);};
- search.onkeydown=e=>{
- if(e.key==="Enter"){
- e.preventDefault();clearTimeout(debounce);limit=30;
- Promise.all([
- searchExercises(),
- loadGallery()
- ]).catch(e=>alert(e.message));
- }
- };
-
- await loadGallery(true);
+ let galleryTask=Promise.resolve(),refreshNext=false,picker;
+ const updateGallery=()=>{const force=refreshNext;refreshNext=false;galleryTask=loadGallery(force).catch(e=>{if(live())gallery.replaceChildren(E('p',e.message||'Video non disponibili'));});return galleryTask;};
+ B(root,"Cerca e aggiorna",async()=>{if(!live())return;refreshNext=true;await picker.refresh();await galleryTask;},"secondary");
+ search.addEventListener('input',()=>{request++;generation++;results.replaceChildren();});
+ picker=window.forgeExerciseFinder182.mount(finderHost,db,{searchInput:search,valid:live,onResults:(items,context)=>{
+ if(!live())return;request++;results.replaceChildren();selectedCatalogId=null;catalogFilterIds=items&&(context.group||context.term)?new Set(items.map(x=>x.id)):null;galleryNameFallback=!!context.term&&(!context.group||context.group==='Tutti');limit=30;updateGallery();
+ },onSelect:async x=>{if(!live())return;selectedCatalogId=x.id;catalogFilterIds=new Set([x.id]);galleryNameFallback=false;limit=30;if(admin)uploadBox.selectExercise(x);await updateGallery();if(!admin&&live())gallery.scrollIntoView({block:'nearest',behavior:'smooth'});},onError:(e,context)=>{if(!live())return;catalogFilterIds=context?.group&&context.group!=='Tutti'&&!context.term?new Set():null;selectedCatalogId=null;galleryNameFallback=false;updateGallery();if(admin)searchExercises().catch(e=>{if(live())results.replaceChildren(E('p',e.message||'Ricerca esercizio non disponibile'));});}});
+ await galleryTask;
 
 }
 
@@ -20904,6 +20883,7 @@ function installMenu(){
  const coaching=new Set(['I miei clienti','Forge Chat','Feedback']);
  const adminHome=!!user&&role==='admin';
  nav.classList.toggle('forge-admin-home',adminHome);
+ window.forgeClientHome182?.roleChanged();window.forgeFloatingClock182?.roleChanged();
  const homeTitle=document.getElementById('forgeHomeTitle');
  if(homeTitle){const label=adminHome?'La tua dashboard':'Le tue sezioni';if(homeTitle.textContent!==label)homeTitle.textContent=label;}
  for(const b of nav.querySelectorAll('button')){
@@ -31895,7 +31875,7 @@ let count=0,sets=0,min=0,max=0,known=0;
 for(const day of direct(body,'details')){
 for(const row of direct(day,'.f17-row')){
 const name=field(row,'Esercizio libero o da catalogo');const grid=row.querySelector('.f17-grid');if(!name||!grid)continue;
-if(!row.dataset.f842){row.dataset.f842='1';name.placeholder='Scrivi il nome dell’esercizio';const search=find(row,'Cerca nel catalogo');let timer;name.addEventListener('input',()=>{clearTimeout(timer);const term=name.value.trim();if(term.length>=3)timer=setTimeout(()=>{if(name.isConnected&&name.value.trim()===term&&!search?.disabled)search?.click();},500);});
+if(!row.dataset.f842){row.dataset.f842='1';name.placeholder='Scrivi il nome dell’esercizio';const search=find(row,'Cerca nel catalogo');if(search){let timer;name.addEventListener('input',()=>{clearTimeout(timer);const term=name.value.trim();if(term.length>=3)timer=setTimeout(()=>{if(name.isConnected&&name.value.trim()===term&&!search.disabled)search.click();},500);});}
 const results=name.nextElementSibling;if(results?.tagName==='DIV')results.classList.add('f84results');
 const advanced=document.createElement('details');advanced.className='f84advanced';const summary=document.createElement('summary');summary.textContent='Note, muscolo e tecniche avanzate';advanced.append(summary);
 for(const label of ['Gruppo muscolare','Variante','Tempo di esecuzione','Metodo di allenamento','Progressione','Istruzioni del coach']){const f=field(row,label);if(f){advanced.append(f.previousElementSibling,f);}}
@@ -32629,7 +32609,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.17.2';
+ const version='2026.12.18.2';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33462,188 +33442,69 @@ const prevSection=section;section=function(name){if(name!==NAME)return prevSecti
 #ftPanel .forge-rest-controls button,#ftPanel .forge-rest-controls input{min-width:0!important;width:100%!important;padding:6px 2px!important;margin:0!important;min-height:44px;font-size:13px!important;text-align:center;box-sizing:border-box}
 #ftPanel .forge-live-add button{min-height:44px}
 </style>
-<!-- FORGE MUSCLE PICKER V1 - INIZIO -->
-<style>
-.forge-muscle-picker-v1{margin:8px 0 12px;padding:8px;border:1px solid #67604e;border-radius:10px}
-.forge-muscle-picker-v1 summary{cursor:pointer;color:var(--gold,#c5a16d);font-weight:600}
-.forge-muscle-picker-v1 select,.forge-muscle-picker-v1 button{width:100%;min-height:44px;margin:6px 0;box-sizing:border-box;font-size:16px}
-.forge-muscle-picker-v1 small{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+<!-- FORGE EXERCISE FINDER 4.0 / MUSCLE RECOGNITION 3.1 -->
+<style id="forge-finder-182-css">
+.forge-finder182{min-width:0;width:100%;box-sizing:border-box;margin:6px 0}
+html body .forge-finder182 .forge-finder-grid182{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:4px!important;margin:3px 0 7px!important;width:100%}
+html body .forge-finder182 .forge-finder-grid182>button{display:flex!important;align-items:center!important;justify-content:center!important;box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:44px!important;height:44px!important;max-height:44px!important;margin:0!important;padding:2px 3px!important;font-size:clamp(10px,3.05vw,12px)!important;line-height:1!important;letter-spacing:0!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:clip!important;border-radius:8px!important;border:1px solid var(--forge-ti-border,var(--line,#80683d))!important;background:var(--forge-ti-button,#191a1f)!important;color:var(--gold,#e9c675)!important;box-shadow:none!important;text-transform:none!important}
+html body .forge-finder182 .forge-finder-grid182>button[aria-pressed=true]{background:var(--forge-ti-feature,#3a3021)!important;border-color:var(--gold,#e9c675)!important;outline:1px solid var(--gold,#e9c675)!important;outline-offset:-1px}
+.forge-finder182 .forge-finder-grid182>button::before,.forge-finder182 .forge-finder-grid182>button::after{content:none!important;display:none!important}
+.forge-finder182 .forge-finder-results182{max-height:min(42vh,440px);overflow:auto;overscroll-behavior:contain;min-width:0;display:grid;gap:4px}
+html body .forge-finder182 .forge-finder-results182>button{min-height:44px!important;margin:0!important;padding:7px 8px!important;white-space:normal!important;text-align:left!important;display:block!important;line-height:1.3!important;font-size:13px!important}
+.forge-finder182 .forge-finder-results182 small{display:block;color:var(--gold,#e9c675);font-size:10px;font-weight:500;line-height:1.2}
+.forge-finder182 input[type=search]{box-sizing:border-box;min-height:44px;width:100%;margin:4px 0}
+.forge-finder182 .forge-finder-status182{font-size:11px;min-height:1.2em;margin:4px 0;color:var(--muted,#aaa)}
+.forge-auto-muscle182[hidden]{display:none!important}
+.forge-auto-muscle182{font-size:11px;line-height:1.3;color:var(--gold,#e9c675);display:block;margin:3px 0 5px}
+.forge-finder-dialog182{box-sizing:border-box;width:min(95vw,560px);max-width:95vw;max-height:88dvh;overflow:auto;background:var(--forge-ti-panel,#191a1f);color:inherit;border:1px solid var(--gold,#e9c675);border-radius:13px;padding:12px;z-index:2147483640}
+.forge-finder-dialog182::backdrop{background:#000b}.forge-finder-dialog182 h3{margin:0 0 6px;font-size:16px;color:var(--gold,#e9c675)}.forge-finder-dialog182>.forge-finder-close182{min-height:44px;margin:6px 0;width:100%}
 </style>
-<script>
-(function(){
-'use strict';
-if(window.ForgeMusclePickerV1)return;
-const api=window.forgeSupabase||window.supabaseClient;
-if(!api||typeof api.rpc!=='function')return;
-window.ForgeMusclePickerV1=true;
-const catalog=['Abduttori','Addominali','Adduttori','Avambracci','Bicipiti','Deltoidi anteriori','Deltoidi laterali','Deltoidi posteriori','Dorsali','Femorali','Full body','Glutei','Gran dorsale','Lombari','Obliqui','Petto','Pettorale alto','Pettorale basso','Pettorale medio','Polpacci','Quadricipiti','Romboidi','Spalle','Trapezio','Tricipiti'];
-const owner=()=>typeof user!=='undefined'?user?.id:null;
-const direct=(n,s)=>n.querySelector(':scope > '+s);
-const uuid=s=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
-const panels=new WeakMap();
-const overlays=new WeakMap();
-const rowSelector='.forge-editor-body .f17-row,#ftContent .ftCard';
-const norm=s=>String(s||'').trim();
-const message=e=>e?.message||String(e);
-function editorContext(){
- const root=document.getElementById('forge17');
- const target=root?.querySelector('.forge-client-picker');
- const scope=root?.querySelector('.forge-scope-picker');
- if(!root||!target||!scope)return null;
- if(target.value)return uuid(target.value)?{id:target.value,label:target.selectedOptions[0]?.textContent||'Cliente'}:null;
- return scope.value==='personal'?{id:owner(),label:'Personale'}:null;
-}
-function personal(){return {id:owner(),label:'Personale'};}
-let catalogLoaded=false,catalogPending=null;
-async function loadCatalog(){
- if(catalogLoaded)return catalog;
- if(!catalogPending)catalogPending=(async()=>{
-  const r=await api.from('forge_muscle_catalog_v1').select('muscle_group').order('muscle_group');
-  if(r.error)throw r.error;
-  const values=[...new Set((r.data||[]).map(x=>norm(x.muscle_group)).filter(Boolean))];
-  if(!values.length)throw Error('Catalogo non disponibile');
-  catalog.splice(0,catalog.length,...values);catalogLoaded=true;return catalog;
- })().finally(()=>{catalogPending=null;});
- return catalogPending;
-}
-async function readMapping(id,name){
- // Use the same key as Supabase; exact-name lookup is a safe fallback.
- const k=await api.rpc('forge_muscle_name_key_v2',{p_name:name});
- let q=api.from('forge_muscle_manual_map_v1').select('muscle_group').eq('client_id',id);
- q=!k.error&&typeof k.data==='string'&&k.data?q.eq('exercise_key',k.data):q.eq('exercise_name',name);
- const r=await q.maybeSingle();if(r.error)throw r.error;
- return r.data?.muscle_group||'';
-}
-function attach(row,getName,getContext,anchor,legacy=null,nameInput=null){
- if(panels.has(row)||!owner()||!anchor)return;
- const mountedOwner=owner();
- const box=document.createElement(legacy?'div':'details');box.className='forge-muscle-picker-v1';
- const heading=document.createElement(legacy?'strong':'summary');heading.textContent='Distretto muscolare';box.append(heading);
- const select=document.createElement('select');select.setAttribute('aria-label','Distretto muscolare');box.append(select);
- const save=document.createElement('button');save.type='button';save.textContent='Memorizza associazione';box.append(save);
- const status=document.createElement('small');status.setAttribute('role','status');box.append(status);
- let selected=norm(legacy?.value),lastKey='',revision=0,busy=false,dirty=false;
- const ctx=()=>owner()===mountedOwner?getContext():null;
- const valid=()=>row.isConnected&&owner()===mountedOwner;
- function snapshot(){const c=ctx(),name=norm(getName());return {c,name,key:JSON.stringify([c?.id||'',name])};}
- function fill(value){
-  select.replaceChildren(new Option('Seleziona distretto…',''),...catalog.map(x=>new Option(x,x)));
-  if(value&&!catalog.includes(value))select.add(new Option(value+' (valore precedente)',value));
-  select.value=value||'';
- }
- function controls(){const {c,name}=snapshot();select.disabled=busy||!valid();save.disabled=busy||!valid()||!uuid(c?.id)||!name||!catalog.includes(select.value);}
- function reset(){
-  revision++;lastKey='';dirty=false;selected=norm(legacy?.value);fill(selected);
-  status.textContent=ctx()?.id?'La scelta manuale prevale sul nome automatico.':'Modello senza cliente: il distretto resta nella bozza; scegli il destinatario per memorizzare l’associazione.';controls();
- }
- fill(selected);anchor.after(box);panels.set(row,{reset});
- // The old editor input stays in place and retains its original handler.
- if(legacy){const label=legacy.previousElementSibling;if(label?.tagName==='LABEL'&&label.textContent.trim()==='Gruppo muscolare')label.hidden=true;legacy.hidden=true;legacy.style.display='none';}
- reset();
- async function lookup(){
-  if(!valid()||busy)return;
-  const s=snapshot();if(!uuid(s.c?.id)||!s.name){controls();return;}
-  if(lastKey===s.key)return;
-  const token=++revision;lastKey=s.key;
-  try{
-   await loadCatalog();
-   if(!valid()||revision!==token||snapshot().key!==s.key)return;
-   fill(select.value);
-   const mapped=await readMapping(s.c.id,s.name);
-   if(!valid()||revision!==token||snapshot().key!==s.key)return;
-   if(!dirty&&mapped&&(!legacy||!norm(legacy.value))){selected=mapped;fill(mapped);}
-   status.textContent=mapped?'Associazione già salvata: '+mapped+' · '+s.c.label:'Nessuna associazione manuale per '+s.c.label+'.';
-  }catch(e){if(valid()&&revision===token){lastKey='';status.textContent='Lettura non riuscita: '+message(e);}}
-  finally{controls();}
- }
- select.addEventListener('focus',lookup);
- if(!legacy)box.addEventListener('toggle',()=>{if(box.open)lookup();});
- select.addEventListener('change',()=>{
-  dirty=true;selected=select.value;
-  if(legacy){legacy.value=selected;legacy.dispatchEvent(new Event('input',{bubbles:true}));}
-  controls();
- });
- if(nameInput){nameInput.addEventListener('input',reset);nameInput.addEventListener('change',reset);}
- save.addEventListener('click',async()=>{
-  const s=snapshot(),group=select.value;
-  if(!valid()||busy||!uuid(s.c?.id)||!s.name||!catalog.includes(group))return;
-  if(!confirm('Memorizzare «'+s.name+'» → '+group+' per '+s.c.label+'? La classificazione degli allenamenti precedenti con lo stesso esercizio può cambiare; serie e kg restano invariati.'))return;
-  busy=true;revision++;controls();status.textContent='Salvataggio…';
-  try{
-   const auth=await api.auth.getUser();if(auth.error)throw auth.error;
-   if(!valid()||auth.data?.user?.id!==mountedOwner||snapshot().key!==s.key)throw Error('Account o destinatario cambiato.');
-   const r=await api.rpc('forge_muscle_manual_save_v1',{p_exercise_name:s.name,p_muscle_group:group,p_client_id:s.c.id});
-   if(r.error)throw r.error;if(r.data!==group)throw Error('Salvataggio non confermato');
-   if(valid()&&snapshot().key===s.key){if(legacy){legacy.value=group;legacy.dispatchEvent(new Event('input',{bubbles:true}));}lastKey=s.key;dirty=false;status.textContent='Salvato: '+group+' · '+s.c.label+'. Aggiorna Performance per vedere la nuova classificazione.';}
-  }catch(e){if(valid())status.textContent='Non salvato: '+message(e);}
-  finally{busy=false;controls();}
- });
- // Catalog selections in the original app may set the name without an input event.
- row.addEventListener('click',e=>{if(e.target.closest('button')&&!box.contains(e.target)){const before=snapshot().key;queueMicrotask(()=>{if(valid()&&snapshot().key!==before)reset();});}},true);
-}
-function mountRow(row){
- if(panels.has(row))return;
- if(row.matches('.forge-editor-body .f17-row')){
-  const labels=[...row.querySelectorAll(':scope > label')];
-  const name=labels.find(x=>x.textContent.trim()==='Esercizio libero o da catalogo')?.nextElementSibling;
-  const group=labels.find(x=>x.textContent.trim()==='Gruppo muscolare')?.nextElementSibling;
-  if(name?.tagName==='INPUT'&&group?.tagName==='INPUT')attach(row,()=>name.value,editorContext,group,group,name);
- }else if(row.matches('#ftContent .ftCard')){
-  if(row.classList.contains('forge-live-add')||row.classList.contains('forge-adaptive-item')){
-   const name=direct(row,'input[aria-label="Nome esercizio"]')||direct(row,'label')?.querySelector('input');
-   if(name)attach(row,()=>name.value,personal,name.closest('label')||name,null,name);
-  }else if(direct(row,'.ftSet')){
-   const h=direct(row,'h3');if(h)attach(row,()=>h.textContent,personal,h);
-  }
- }
-}
-function mountOverlay(root){
- const context=overlays.get(root);if(!context||context.owner!==owner()||!uuid(context.id))return;
- for(const row of root.querySelectorAll('details > .item')){
-  const label=[...row.querySelectorAll(':scope > label')].find(x=>x.firstChild?.textContent?.trim()==='Nome esercizio');
-  const name=label?.querySelector('input');if(name)attach(row,()=>name.value,()=>context,label,null,name);
- }
-}
-// Preserve the existing editor. The wrapper only identifies its actual client.
-if(typeof forgeEditExisting==='function'){
- const original=forgeEditExisting;
- forgeEditExisting=async function(c,id,uid,refresh){
-  const old=new Set(document.body.children);
-  const result=await original.apply(this,arguments);
-  const root=[...document.body.children].find(n=>!old.has(n)&&[...n.children].some(b=>b.tagName==='BUTTON'&&/^Salva modifiche (al modello|alla scheda)$/.test(b.textContent.trim())));
-  if(root&&uid===owner()){
-   try{
-    const r=await c.from('forge_v4_programs').select('*').eq('id',id).single();
-    const p=r.data;if(!r.error&&p&&!p.is_template&&root.isConnected&&uid===owner()){
-     const client=p.client_id||(p.archive_scope==='personal'&&p.owner_id===uid?uid:null);
-     if(uuid(client)){overlays.set(root,{id:client,label:client===uid?'Personale':'Cliente della scheda',owner:uid});mountOverlay(root);}
-    }
-   }catch(e){console.warn('Forge muscle: contesto scheda non disponibile',e);}
-  }
-  return result;
- };
-}
-const pending=new Set();let queued=false;
-function addCandidate(n){
- if(!n||n.nodeType!==1||n.closest('.forge-muscle-picker-v1'))return;
- const row=n.closest(rowSelector);if(row)pending.add(row);
- n.querySelectorAll(rowSelector).forEach(x=>pending.add(x));
- let root=n;while(root&&root.parentElement!==document.body)root=root.parentElement;
- if(root&&overlays.has(root))pending.add(root);
-}
-function flush(){queued=false;for(const n of pending){if(n.isConnected){try{if(overlays.has(n))mountOverlay(n);else mountRow(n);}catch(e){console.warn('Forge muscle picker',e);}}}pending.clear();}
-const observer=new MutationObserver(records=>{
- for(const r of records){if(!r.addedNodes.length)continue;if(r.target.nodeType===1&&r.target.closest('.forge-muscle-picker-v1'))continue;
-  for(const n of r.addedNodes)addCandidate(n);
- }
- if(pending.size&&!queued){queued=true;queueMicrotask(flush);}
-});
-observer.observe(document.body,{childList:true,subtree:true});
-document.addEventListener('change',e=>{if(e.target.matches?.('.forge-client-picker,.forge-scope-picker'))document.querySelectorAll('.forge-editor-body .f17-row').forEach(n=>panels.get(n)?.reset());});
-document.querySelectorAll(rowSelector).forEach(n=>pending.add(n));flush();
+<script id="forge-finder-182">
+(()=>{'use strict';
+ const api=window.forgeExerciseFinder182={};
+ const groups=['Petto','Dorso','Spalle','Bicipiti','Tricipiti','Gambe','Glutei','Polpacci','Addominali','Lombari','Funzionali','Stretching','Cardio','Tutti'];api.groups=groups.slice();
+ const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();api.norm=norm;
+ const person=()=>typeof user==='undefined'?null:user?.id;
+ const getRole=()=>typeof role==='undefined'?'':role;
+ const live=(id,r)=>!!id&&person()===id&&getRole()===r;
+ const E=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n;};
+ const B=(text,fn,cls)=>{const b=E('button',text,cls||'secondary');b.type='button';b.onclick=fn;return b;};
+ function canonical(x){const k=norm(x);if(/^(schiena|dorso|dorsali|gran dorsale|romboidi|trapezi|trapezio)$/.test(k))return 'Dorso';if(/^(petto|pettoral[ei]( alto| basso| medio)?)$/.test(k))return 'Petto';if(/^(spalle|deltoidi( anteriori| laterali| posteriori)?)$/.test(k))return 'Spalle';if(/^(addome|addominali|obliqui)$/.test(k))return 'Addominali';return groups.find(g=>norm(g)===k)||(['avambracci','corpo completo','full body'].includes(k)?(k==='avambracci'?'Avambracci':'Corpo completo'):String(x||''));}api.canonical=canonical;
+ const searchSynonyms=[['lat machine','lat pulldown','pulldown','lat'],['pulley','seated cable row','low row'],['panca piana','bench press','flat bench press'],['panca inclinata','incline bench press'],['alzate laterali','lateral raise'],['pressa','leg press'],['leg curl','hamstring curl'],['cyclette','exercise bike','stationary bike'],['tapis roulant','treadmill'],['dorso','dorsali','schiena','back'],['petto','pettorali','chest'],['bicipiti','bicipite','biceps'],['tricipiti','triceps'],['spalle','deltoidi','shoulder'],['femorali','hamstrings','hamstring'],['quadricipiti','quadriceps'],['glutei','glutes'],['polpacci','calf','calves'],['addominali','core','abs'],['stretching','mobilita','mobility']];
+ function makeRow(x,m={},categories=new Map()){
+  const name=String(x.exercise_name||x.name||x.title||'').trim(),id=x.exercise_id||x.id; if(!id||!name)return null;
+  const original=String(x.original_group||x.muscle_group||m.muscle_group||''),simple=canonical(x.muscle_group||original);
+  const category=String(categories.get(m.category_id)||m.category||m.category_name||''),meta=norm([category,m.movement_pattern,m.equipment].join(' ')),n=norm(name);
+  const stretch=/\b(stretch|stretching|mobilita|mobility|mobilization|mobilizzazione|allungamento)\b/.test(meta+' '+n)||/world greatest stretch/.test(n);
+  const cardio=/\b(cardio|aerobic|aerobico|endurance)\b/.test(meta)||/^(air bike|assault bike|camminata|corsa|cyclette|vogatore|ellittica|tapis roulant|treadmill|jump rope|salto della corda)\b/.test(n);
+  const functional=!cardio&&!stretch&&(/\b(funzion[ae]l[ei]?|functional|full body|corpo completo|calisthenics)\b/.test(meta)||simple==='Corpo completo');
+  const tags=new Set([simple]);if(['Quadricipiti','Femorali','Adduttori','Abduttori','Glutei','Polpacci'].includes(simple))tags.add('Gambe');if(stretch)tags.add('Stretching');if(cardio)tags.add('Cardio');if(functional)tags.add('Funzionali');
+  const label=stretch?'Stretching':cardio?'Cardio':functional&&simple==='Corpo completo'?'Funzionali':simple||'Non classificato';
+  return {id,exercise_id:id,exercise_name:name,name,muscle_group:original||simple,original_group:original,display_group:label,equipment:m.equipment||'',category, movement_pattern:m.movement_pattern||'',tags:[...tags].filter(Boolean),searchKey:norm([name,original,simple,label,category,m.equipment,m.movement_pattern,...tags].join(' '))};
+ }api.makeRow=makeRow;
+ function match(row,group,query){if(group&&group!=='Tutti'&&!row.tags.includes(group))return false;const q=norm(query);if(!q)return true;const k=row.searchKey;if(k.includes(q)||q.split(' ').every(t=>k.includes(t)))return true;return searchSynonyms.some(xs=>xs.includes(q)&&xs.some(x=>(' '+k+' ').includes(' '+x+' ')));}api.match=match;
+ const read=async q=>{const r=await q;if(r.error)throw r.error;return r.data||[];};
+ async function pages(c,table,cols,active,sort){const out=[];for(let from=0;from<15000;from+=400){let q=c.from(table).select(cols);if(active)q=q.eq('active',true);q=q.order(sort||'id').range(from,from+399);const a=await read(q);out.push(...a);if(a.length<400)return out;}throw Error('Catalogo troppo grande. Riprova.');}
+ const indices=new WeakMap();let cache=null;
+ function indexRows(rows){let index=indices.get(rows);if(index)return index;const byId=new Map(),byName=new Map();for(const x of rows){byId.set(x.id,x);const k=norm(x.name);if(byName.has(k))byName.set(k,null);else byName.set(k,x);}index={byId,byName};indices.set(rows,index);return index;}
+ api.load=async(c,force=false)=>{const uid=person(),r=getRole();if(!live(uid,r))throw Error('Accedi prima a Forge.');const key=uid+':'+r;if(cache?.key===key&&cache.client===c&&(cache.pending||(!force&&Date.now()-cache.time<300000)))return cache.promise;
+ const entry={key,client:c,time:Date.now(),pending:true,rows:null,promise:null};
+ const promise=(async()=>{const auth=await c.auth.getUser();if(auth.error||auth.data?.user?.id!==uid||!live(uid,r))throw Error('Account cambiato.');const [v,m,catsResult]=await Promise.allSettled([pages(c,'forge_muscle_simple_v31','exercise_id,exercise_name,original_group,muscle_group,main_group',true,'exercise_id'),pages(c,'exercises','id,category_id,equipment,movement_pattern',true,'id'),pages(c,'exercise_categories','id,name',false,'id')]);if(!live(uid,r))throw Error('Account cambiato.');if(v.status!=='fulfilled')throw v.reason;if(!v.value.length)throw Error('Catalogo muscolare non disponibile.');const meta=new Map((m.status==='fulfilled'?m.value:[]).map(x=>[x.id,x])),cats=new Map((catsResult.status==='fulfilled'?catsResult.value:[]).map(x=>[x.id,x.name]));const rows=v.value.map(x=>makeRow(x,meta.get(x.exercise_id)||{},cats)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'it'));indexRows(rows);entry.rows=rows;entry.time=Date.now();entry.pending=false;return rows;})();entry.promise=promise;cache=entry;promise.catch(()=>{if(cache===entry)cache=null;});return promise;};
+ api.find=(rows,name,id)=>{const {byId,byName}=indexRows(rows);if(id&&byId.has(id))return byId.get(id);const k=norm(name);return k?byName.get(k)||null:null;};
+ api.cachedFind=(c,name,id)=>{const uid=person(),r=getRole();if(!live(uid,r)||!cache||cache.client!==c||cache.key!==uid+':'+r||!cache.rows||Date.now()-cache.time>=300000)return null;const item=api.find(cache.rows,name,id);return item&&(!name||norm(item.name)===norm(name))?item:null;};
+ api.mount=(p,c,opts={})=>{const uid=person(),r=getRole(),root=E('div',null,'forge-finder182'),grid=E('div',null,'forge-finder-grid182'),status=E('p','','forge-finder-status182'),out=E('div',null,'forge-finder-results182');status.setAttribute('role','status');root.append(grid);const q=opts.searchInput||E('input');q.type='search';q.placeholder='Cerca per nome (facoltativo)';q.setAttribute('aria-label','Cerca esercizio per nome');if(!opts.searchInput)q.value=opts.query||'';root.append(q);root.append(status,out);p.append(root);let group=opts.group||'',revision=0,timer=null,rows=null,shown=60;const valid=()=>root.isConnected&&live(uid,r)&&(!opts.valid||opts.valid());
+ const buttons=groups.map(g=>{const b=B(g,()=>{clearTimeout(timer);group=g;shown=60;q.value='';for(const [x,btn] of buttons)btn.setAttribute('aria-pressed',String(x===g));void render();});b.setAttribute('aria-pressed',String(g===group));grid.append(b);return [g,b];});
+ async function render(force=false){const token=++revision;if(!valid())return;const term=q.value.trim();if(!group&&!term){out.replaceChildren();status.textContent='Scegli un gruppo o cerca per nome.';opts.onResults?.(null,{group,term});return;}status.textContent='Caricamento esercizi…';out.replaceChildren();try{rows=await api.load(c,force);if(!valid()||revision!==token)return;const found=rows.filter(x=>match(x,group,term));status.textContent=found.length+' esercizi'+(group&&group!=='Tutti'?' · '+group:'');opts.onResults?.(found,{group,term});if(!found.length){status.textContent='Nessun esercizio in questa ricerca.';return;}if(opts.showList===false)return;const slice=group&&group!=='Tutti'?found:found.slice(0,shown);const fragment=document.createDocumentFragment();for(const x of slice){const b=B(x.name,async()=>{if(!valid())return;try{await opts.onSelect?.(x);}catch(e){if(valid())status.textContent=e.message||String(e);}});const tag=E('small',x.display_group);b.append(tag);fragment.append(b);}if(slice.length<found.length)fragment.append(B('Mostra altri ('+(found.length-slice.length)+')',()=>{shown+=60;void render();}));out.append(fragment);}catch(e){if(!valid()||revision!==token)return;status.textContent='Catalogo non disponibile: '+(e.message||String(e));opts.onError?.(e,{group,term});out.append(B('Riprova',()=>render(true)));if(term&&opts.onSelect){try{const a=await read(c.rpc('forge_training_v8_search_exercises',{p_search:term,p_limit:50}));if(!valid()||revision!==token)return;const items=(Array.isArray(a)?a:[]).map(x=>makeRow(x,x)).filter(Boolean).filter(x=>match(x,group,term));if(items.length){status.textContent='Ricerca per nome disponibile · '+items.length+' esercizi';out.replaceChildren();for(const x of items)out.append(B(x.name,()=>{if(valid())opts.onSelect(x);}));}}catch(err){}}}}
+ q.addEventListener('input',()=>{clearTimeout(timer);shown=60;revision++;timer=setTimeout(()=>void render(),120);});q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);void render();}});void render();return {root,refresh:()=>render(true),render};};
+ api.suggest=(input,host,c,onSelect,valid=()=>true)=>{const uid=person(),r=getRole();let rev=0,timer=null;const still=()=>input.isConnected&&host.isConnected&&live(uid,r)&&valid();input.addEventListener('input',()=>{const token=++rev;clearTimeout(timer);host.replaceChildren();const term=input.value.trim();if(term.length<3)return;timer=setTimeout(async()=>{try{const rows=await api.load(c);if(!still()||token!==rev||input.value.trim()!==term)return;const exact=api.find(rows,term,null);if(exact)return;const found=rows.filter(x=>match(x,'',term)).slice(0,8),fragment=document.createDocumentFragment();for(const x of found)fragment.append(B(x.name,()=>{if(still()&&token===rev){rev++;host.replaceChildren();onSelect(x);}}));host.append(fragment);}catch(e){/* Explicit picker retains its retry and name-search fallback. */}},240);});};
+ api.open=(c,query,cb,valid)=>{const id=person(),r=getRole();if(!live(id,r))return;const d=E('dialog',null,'forge-finder-dialog182');d.setAttribute('aria-label','Seleziona esercizio');d.append(E('h3','Seleziona esercizio'));document.body.append(d);const close=B('Chiudi',()=>d.close(),'secondary forge-finder-close182');const ok=()=>d.isConnected&&d.open&&live(id,r)&&(!valid||valid());d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();api.mount(d,c,{query:query||'',valid:ok,onSelect:async x=>{if(!ok())return;await cb(x);if(d.open)d.close();}});d.append(close);};
+ api.label=(parent,c,nameOrGetter,idOrGetter,options={})=>{const uid=person(),r=getRole();if(!uid||!parent)return;const n=E('small','','forge-auto-muscle182');n.hidden=true;const anchor=options.anchor||parent.querySelector(':scope > h3,:scope > strong')||parent.firstElementChild;if(anchor)anchor.after(n);else parent.prepend(n);let revision=0,t=null;const get=()=>typeof nameOrGetter==='function'?nameOrGetter():nameOrGetter;const getId=()=>typeof idOrGetter==='function'?idOrGetter():idOrGetter;
+ const valid=()=>parent.isConnected&&live(uid,r);async function draw(){const token=++revision,name=String(get()||'');if(!name){n.hidden=true;return;}try{const rows=await api.load(c);if(!valid()||token!==revision||String(get()||'')!==name)return;const x=api.find(rows,name,getId());if(x){n.textContent='Gruppo: '+x.display_group;n.hidden=false;options.onMatch?.(x);}else{n.hidden=true;}}catch(e){if(valid()&&token===revision)n.hidden=true;}}
+ const schedule=()=>{clearTimeout(t);revision++;n.hidden=true;t=setTimeout(draw,120);};if(options.input){options.input.addEventListener('input',schedule);options.input.addEventListener('change',schedule);}void draw();return {refresh:draw};};
 })();
 </script>
-<!-- FORGE MUSCLE PICKER V1 - FINE -->
+<!-- END FORGE EXERCISE FINDER 4.0 -->
+
 
 <style id="forge-consolidated-20261210-4">
 #forgeDailyConsolidated .fd-score-area{display:none!important}.forge-wellness-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.forge-wellness-choices button{min-height:44px;font-size:12px!important;margin:0!important;padding:4px 2px!important;white-space:normal!important;background:#22242a;color:#e5ca87;border:1px solid #625033}.forge-wellness-choices button[aria-pressed=true]{background:#e5c573!important;color:#141414!important}.forge-trophy{background:linear-gradient(130deg,#23201b,#16171c)!important;border-color:#76603b!important}.forge-trophy-won{border-color:#e5c573!important}.forge-trophy progress{accent-color:#e5c573}
@@ -34746,11 +34607,11 @@ api.story=async(id,uid)=>{const c=C(),{s,logs}=await sessionData(c,id,uid),worki
 api.trophyStory=(title,rarity)=>shareCard('TROFEO SBLOCCATO',[['Traguardo',String(title).slice(0,90)]],rarity==='royal'?'ROYAL FORGE · LEGGENDARIO 5%':'FORGE TROPHY ROOM',rarity==='royal'?'royal':'unranked');
 api.recordStory=(exercise,kind,value)=>shareCard('RECORD PERSONALE',[[String(exercise).slice(0,60),String(value)],[String(kind).slice(0,60),'RECORD']],'FORGE TROPHY ROOM');
 // Exact catalog matching. RLS and publication are checked for every exercise lookup.
-async function exact(c,ex){if(ex.exercise_id){const a=await R(c.from('exercises').select('*').eq('id',ex.exercise_id).maybeSingle());if(a)return {exercise_id:a.id,exercise_name:a.exercise_name||a.name||a.title||ex.exercise_name,muscle_group:a.muscle_group||''};}const name=ex.exercise_name;if(!name)return null;const rows=await R(c.rpc('forge_training_v8_search_exercises',{p_search:name,p_limit:50}));const matches=(rows||[]).filter(x=>x.id&&norm(x.exercise_name||x.name||x.title)===norm(name));if(matches.length!==1)return null;const a=matches[0];return {exercise_id:a.id,exercise_name:a.exercise_name||a.name||a.title,muscle_group:a.muscle_group||''};}
+async function exact(c,ex){const known=window.forgeExerciseFinder182?.cachedFind(c,ex.exercise_name,ex.exercise_id);if(known)return {exercise_id:known.id,exercise_name:known.name,muscle_group:known.original_group||known.muscle_group};if(ex.exercise_id){const a=await R(c.from('exercises').select('*').eq('id',ex.exercise_id).maybeSingle());if(a)return {exercise_id:a.id,exercise_name:a.exercise_name||a.name||a.title||ex.exercise_name,muscle_group:a.muscle_group||''};}const name=ex.exercise_name;if(!name)return null;const rows=await R(c.rpc('forge_training_v8_search_exercises',{p_search:name,p_limit:50}));const matches=(rows||[]).filter(x=>x.id&&norm(x.exercise_name||x.name||x.title)===norm(name));if(matches.length!==1)return null;const a=matches[0];return {exercise_id:a.id,exercise_name:a.exercise_name||a.name||a.title,muscle_group:a.muscle_group||''};}
 function ytId(url){const h=url.hostname.toLowerCase();if(h==='youtu.be')return url.pathname.split('/')[1];if(['www.youtube.com','youtube.com','m.youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'].includes(h)){return url.searchParams.get('v')||(/^\/(embed|shorts|live)\//.test(url.pathname)?url.pathname.split('/')[2]:null);}return null;}
 api.play=async(parent,v)=>{const uid=user?.id,c=C();if(!uid||!window.forgeCanOpenModule?.('Video esercizi'))throw Error('Video non autorizzato.');const a=await c.auth.getUser();if(a.error||a.data?.user?.id!==uid)throw Error('Account cambiato.');if(!parent.isConnected)return;parent.querySelector(':scope > .forge1512-player')?.remove();const player=E(parent,'div',null,'forge1512-player');if(v.external_url){const url=new URL(v.external_url);if(url.protocol!=='https:')throw Error('Link non valido.');const id=ytId(url);if(id&&/^[A-Za-z0-9_-]{11}$/.test(id)){const iframe=E(player,'iframe');iframe.src='https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1';iframe.title=v.title||'Video esercizio';iframe.allow='encrypted-media; picture-in-picture; fullscreen';iframe.allowFullscreen=true;iframe.loading='lazy';iframe.referrerPolicy='strict-origin-when-cross-origin';}const link=E(player,'a','Apri video nella sorgente originale');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';return;}if(v.storage_bucket&&v.storage_path){const r=await R(c.storage.from(v.storage_bucket).createSignedUrl(v.storage_path,300));if(user?.id!==uid||!player.isConnected)return;const el=E(player,'video');el.controls=true;el.playsInline=true;el.preload='metadata';el.src=r.signedUrl;return;}throw Error('Nessuna sorgente video disponibile.');};
 window.forgeAttachExerciseMedia=(parent,ex)=>{if(!parent)return;const previous=parent.querySelector(':scope > .forge-video-action');if(!ex?.exercise_name){previous?.remove();return;}if(previous?.dataset.exerciseName===ex.exercise_name&&previous.dataset.exerciseId===(ex.exercise_id||''))return;if(previous)previous.remove();const uid=user?.id;if(!uid)return;const box=E(parent,'div',null,'forge-video-action'),out=E(box,'div');box.dataset.exerciseName=ex.exercise_name;box.dataset.exerciseId=ex.exercise_id||'';const btn=button(box,'▶ Video esercizio',async()=>{const c=C();const module='Video esercizi';await owner(c,uid,module);if(!box.isConnected)return;out.textContent='Ricerca video pubblicati…';try{let catalog=null,list=[],error=null;try{catalog=await exact(c,ex);}catch(e){error=e;}if(catalog?.exercise_id){try{list=await pages(c.from('exercise_videos').select('id,exercise_id,title,published,archived_at,external_url,storage_path,storage_bucket').eq('exercise_id',catalog.exercise_id).eq('published',true).is('archived_at',null).order('id'));}catch(e){error=e;}}if(!list.length){try{const r=await R(c.rpc('forge_exercise_media_lookup_v3',{p_exercise_id:catalog?.exercise_id||ex.exercise_id||null,p_exercise_name:ex.exercise_name}));const arr=Array.isArray(r)?r:Array.isArray(r?.videos)?r.videos:Array.isArray(r?.results)?r.results:r&&typeof r==='object'?[r]:[];list=arr.filter(x=>x?.published===true&&!x.archived_at&&(x.storage_path||x.external_url)&&(!catalog?.exercise_id||!x.exercise_id||x.exercise_id===catalog.exercise_id));error=null;}catch(e){error=e;}}await owner(c,uid,module);if(!box.isConnected)return;out.replaceChildren();if(!list.length){E(out,'p',error?'Video non verificabile: '+msg(error):'Nessun video pubblicato per questo esercizio.','small');return;}for(const v of list){const card=E(out,'div',null,'item');E(card,'strong',v.title||'Video esercizio');button(card,'Riproduci video',()=>api.play(card,v));}}catch(e){if(box.isConnected)out.textContent=msg(e);}});box.prepend(btn);};
-api.pickExercise=async(c,query,cb)=>{const uid=user?.id;await owner(c,uid);const {d,content,state}=dialog('Seleziona esercizio');const q=field(content,'Ricerca',query||'');const out=E(content,'div');const search=async()=>{const term=q.value.trim();if(term.length<2)throw Error('Inserisci almeno due caratteri.');const rows=await R(c.rpc('forge_training_v8_search_exercises',{p_search:term,p_limit:50}));await owner(c,uid);out.replaceChildren();for(const x of rows||[]){const name=x.exercise_name||x.name||x.title;if(!name)continue;button(out,name,()=>{cb({exercise_id:x.id,exercise_name:name,muscle_group:x.muscle_group||''});d.close();});}if(!out.children.length)state.textContent='Nessun risultato.';};button(content,'Cerca',search);if(query?.trim().length>=2)await search();};
+api.pickExercise=async(c,query,cb)=>{const uid=user?.id;await owner(c,uid);return window.forgeExerciseFinder182.open(c,query,cb,()=>user?.id===uid&&window.forgeCanOpenModule?.('Allenamento'));};
 api.insertVideo=async(v)=>{const c=C(),uid=user?.id;await owner(c,uid,'Video esercizi');if(await R(c.rpc('is_forge_admin'))!==true)throw Error('Accesso riservato al coach.');const a=await R(c.from('exercises').select('*').eq('id',v.exercise_id).single());const name=a.exercise_name||a.name||a.title;if(!name)throw Error('Esercizio non identificato.');const {d,content,state,close}=dialog('Inserisci nella scheda');E(content,'h3',name);const reps=field(content,'Ripetizioni','10'),sets=field(content,'Serie',3,'number'),kg=field(content,'Carico kg','','number'),rir=field(content,'RIR','','number'),rest=field(content,'Recupero secondi',90,'number');const mode=select(content,'Destinazione',[['draft','Bozza aperta nell’editor'],['existing','Scheda esistente']]);const target=E(content,'div');let selectedDay=null;const archive=await R(c.rpc('forge_archive_program_list_v1'));await owner(c,uid,'Video esercizi');const programs=(archive||[]).filter(x=>x.entry_type!=='draft'&&x.entry_id&&x.status!=='archived'&&!x.archived_at);mode.onchange=()=>{target.replaceChildren();selectedDay=null;if(mode.value==='draft')return;const p=select(target,'Scheda',[['','Scegli scheda'],...programs.map(x=>[x.entry_id,x.title+(x.client_name?' · '+x.client_name:'')])]);const area=E(target,'div');p.onchange=async()=>{selectedDay=null;area.replaceChildren();const id=p.value;if(!id)return;try{const data=await R(c.from('forge_v4_programs').select('id,owner_id').eq('id',id).eq('owner_id',uid).single());if(!data)throw Error('Scheda non autorizzata.');const days=await R(c.from('forge_v4_workout_days').select('id,title').eq('program_id',id).order('day_number'));if(p.value!==id||!d.isConnected)return;const day=select(area,'Giornata',[['','Scegli giornata'],...days.map(x=>[x.id,x.title])]);day.onchange=()=>{selectedDay=day.value||null;};}catch(e){area.textContent=msg(e);}};};
  button(content,'Inserisci esercizio',async()=>{const ex={exercise_id:a.id,exercise_name:name,muscle_group:a.muscle_group||'',sets:Number(sets.value),repetitions:reps.value.trim(),load_kg:kg.value===''?null:Number(kg.value),rir:rir.value===''?null:Number(rir.value),rest_seconds:Number(rest.value)};if(!Number.isInteger(ex.sets)||ex.sets<1||ex.sets>100||!ex.repetitions||ex.load_kg!==null&&(ex.load_kg<0||ex.load_kg>2000)||ex.rir!==null&&(ex.rir<0||ex.rir>10)||!Number.isInteger(ex.rest_seconds)||ex.rest_seconds<0||ex.rest_seconds>3600)throw Error('Parametri non validi.');await owner(c,uid,'Video esercizi');if(mode.value==='draft'){forgeOpenTrainingWorkspace('personal-archive');const ok=await window.forgeV71TrainingNodes.insertCatalogExercise(ex);if(ok)d.close();return;}const day=selectedDay;if(!day)throw Error('Seleziona una giornata.');if(!confirm('Aggiungere l’esercizio alla scheda esistente?'))return;const order=await R(c.from('forge_v4_workout_items').select('exercise_order').eq('workout_day_id',day).order('exercise_order',{ascending:false}).limit(1));const r=await R(c.rpc('forge_v4_add_workout_item',{p_workout_day_id:day,p_exercise_name:ex.exercise_name,p_exercise_order:Number(order?.[0]?.exercise_order||0)+1,p_sets:ex.sets,p_repetitions:ex.repetitions,p_rest_seconds:ex.rest_seconds,p_load_kg:ex.load_kg,p_rir:ex.rir,p_instructions:null}));if(!r)throw Error('Aggiunta non confermata. Riapri scheda prima di riprovare.');d.close();alert('Esercizio inserito. Riapri la scheda per visualizzarlo.');},'');};
 // Dashboard link: retain the existing permission gate, never unlock access client-side.
@@ -35282,7 +35143,7 @@ const royalArt=new Image();royalArt.src='data:image/webp;base64,UklGRrqFAABXRUJQ
  if(card||strength||royalSpec){ctx.fillStyle=shine;ctx.strokeStyle=p[0];ctx.lineWidth=2;ctx.beginPath();ctx.roundRect?ctx.roundRect(-26,-6,52,24,7):ctx.rect(-26,-6,52,24);ctx.fill();ctx.stroke();ctx.fillStyle=p[0];ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText(royalSpec?royalSpec.symbol:card?'CARDIO':'FORZA',0,10,49);}
  if(rank==='royal'){path([[-38,-63],[-45,-88],[-23,-77],[-11,-96],[0,-78],[11,-96],[23,-77],[45,-88],[38,-63]],shine,p[2]);ctx.fillStyle='#fff5d4';ctx.font='bold 19px system-ui';ctx.textAlign='center';ctx.fillText('5%',0,77);}else{ctx.fillStyle=p[0];ctx.fillRect(-28,64,56,14);ctx.strokeStyle=p[2];ctx.strokeRect(-28,64,56,14);ctx.fillStyle=p[2];ctx.font='bold 8px system-ui';ctx.textAlign='center';ctx.fillText(rank?(rank.toUpperCase()+' '+String(h%100).padStart(2,'0')):('FORGE '+String(h%1000).padStart(3,'0')),0,74);}ctx.restore();};
 // Admin-only access: UI visibility plus server-side admin RPC before invoking the existing global monitor.
-const main=document.getElementById('mainNav');if(main){const b=node('button','Amministrazione · Diagnostica');b.id='forgeDiagnosticsNav';b.type='button';b.dataset.forgeArea='business';b.setAttribute('data-f79-icon','⚙');main.append(b);b.onclick=async()=>{const viewer=user?.id;if(!viewer||role!=='admin')return;try{const auth=await db.auth.getUser();if(auth.error||auth.data?.user?.id!==viewer)throw Error('Account cambiato.');const r=await db.rpc('is_forge_admin');if(r.error||r.data!==true||user?.id!==viewer||role!=='admin')throw Error('Accesso non autorizzato.');section('Diagnostica');const root=document.getElementById('sectionContent');root.replaceChildren();window.forgeIntegrity1612.mountGlobal(root,db,viewer,()=>user?.id===viewer&&role==='admin'&&active==='Diagnostica'&&!document.getElementById('sectionCard').classList.contains('hidden'));}catch(e){alert(e.message||'Diagnostica non disponibile.');}};}
+const main=document.getElementById('mainNav');if(main){const b=node('button','Amministrazione · Diagnostica');b.id='forgeDiagnosticsNav';b.type='button';b.hidden=true;b.setAttribute('aria-hidden','true');b.dataset.forgeArea='business';b.setAttribute('data-f79-icon','⚙');main.append(b);b.onclick=async()=>{const viewer=user?.id;if(!viewer||role!=='admin')return;try{const auth=await db.auth.getUser();if(auth.error||auth.data?.user?.id!==viewer)throw Error('Account cambiato.');const r=await db.rpc('is_forge_admin');if(r.error||r.data!==true||user?.id!==viewer||role!=='admin')throw Error('Accesso non autorizzato.');section('Diagnostica');const root=document.getElementById('sectionContent');root.replaceChildren();window.forgeIntegrity1612.mountGlobal(root,db,viewer,()=>user?.id===viewer&&role==='admin'&&active==='Diagnostica'&&!document.getElementById('sectionCard').classList.contains('hidden'));}catch(e){alert(e.message||'Diagnostica non disponibile.');}};}
 })();
 
 </script>
@@ -35409,5 +35270,70 @@ $m('forgeMindsetShare').addEventListener('click',openPreview);document.addEventL
 .forge-record-compact button{grid-column:1/-1;min-height:44px!important;font-size:12px!important;margin:2px 0!important;padding:6px 10px!important}
 @media(max-width:350px){#calendarAdminPanel .calendar-admin-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
+<!-- FORGE CLIENT HOME 2.0 / FLOATING CLOCK -->
+<style id="forge-client-home-182-css">
+/* Layout only: keep the current Studio/Titanium theme variables, icons, colors and all module handlers. */
+html:root body #app #mainNav:not([data-forge-diagnostics-admin="1"]) #forgeDiagnosticsNav{display:none!important}
+html:root body #app #mainNav.forge-client-home182{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important;align-items:stretch!important}
+html:root body #app #mainNav.forge-client-home182 > button{height:63px!important;min-height:63px!important;max-height:63px!important;padding:5px 3px!important;gap:3px!important;font-size:11px!important;line-height:1.13!important;order:var(--forge-client-order182,99)!important}
+html:root body #app #mainNav.forge-client-home182 > button svg{width:21px!important;height:21px!important;min-width:21px!important}
+html:root body #app #mainNav.forge-client-home182 > button:not(:has(svg))[data-f79-icon]::before{font-size:20px!important;line-height:1!important}
+html:root body #app #mainNav.forge-client-home182>.forge-client-zone182{grid-column:1/-1;min-height:0;margin:5px 0 0!important;padding:1px 2px!important;font-size:12px!important;font-weight:650;line-height:1.25;color:var(--gold,#e9c675);order:var(--forge-client-order182,99)!important}
+#mainNav>.forge-client-zone182[hidden],#mainNav:not(.forge-client-home182)>.forge-client-zone182{display:none!important}
+@media(max-width:350px){html:root body #app #mainNav.forge-client-home182>button{height:64px!important;min-height:64px!important;max-height:64px!important;font-size:10px!important;}}
+/* Floating display uses the actual session and recovery clock DOM; never owns a timer. */
+#ftPanel #forgeFloatClock182{position:fixed!important;z-index:80;display:flex;align-items:center;gap:5px;box-sizing:border-box;width:max-content;max-width:calc(100vw - 20px);min-height:50px;padding:4px 6px;border:1px solid var(--forge-ti-border,var(--line,#80683d));border-radius:11px;background:var(--forge-ti-panel,#191a1f);color:var(--gold,#e9c675);box-shadow:0 4px 14px #0008;pointer-events:auto;user-select:none;touch-action:pan-y}
+.forge-float-safe182{position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#ftPanel #forgeFloatClock182[hidden]{display:none!important}
+#ftPanel #forgeFloatClock182 .forge-float-grip182,#ftPanel #forgeFloatClock182 .forge-float-collapse182{display:flex;align-items:center;justify-content:center;flex:none;width:34px!important;min-width:34px!important;height:44px!important;min-height:44px!important;padding:0!important;margin:0!important;font-size:18px!important;line-height:1;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--gold,#e9c675)!important;touch-action:none}
+#ftPanel #forgeFloatClock182 .forge-float-time182{display:flex;flex-direction:column;justify-content:center;min-width:64px;text-align:center;line-height:1.15;white-space:nowrap;pointer-events:none}
+#ftPanel #forgeFloatClock182 .forge-float-time182 small{font-size:9px;color:inherit;opacity:.85}
+#ftPanel #forgeFloatClock182 .forge-float-time182 strong{font-size:15px;line-height:1.15;font-variant-numeric:tabular-nums;color:inherit}
+#ftPanel #forgeFloatClock182 .forge-float-recovery182{border-left:1px solid var(--forge-ti-border,var(--line,#80683d));padding-left:6px;min-width:56px}
+#ftPanel #forgeFloatClock182[data-minimized="1"] .forge-float-recovery182{display:none}
+</style>
+<script id="forge-client-home-182">
+(()=>{'use strict';const nav=document.getElementById('mainNav'),app=document.getElementById('app');if(!nav||!app)return;
+ const own=()=>typeof user==='undefined'?null:user?.id,admin=()=>!!own()&&typeof role!=='undefined'&&role==='admin'&&!app.classList.contains('hidden');
+ const norm=s=>String(s||'').trim().toLowerCase();const sections=[{title:'Oggi',base:0,keys:['allenamento','forge nutrition','forge daily','forge hydration','forge weight','forge performance']},{title:'Progressi e video',base:20,keys:['progress evolution','video esercizi','forge trophy room','forge cardio']},{title:'Coach e servizi',base:40,keys:['prenotazioni','forge chat','feedback','forge shop','profilo','forge studio','pacchetti lezioni','forge premium']}];const list=sections.map((g,i)=>{const h=document.createElement('h3');h.className='forge-client-zone182';h.textContent=g.title;h.hidden=true;h.style.setProperty('--forge-client-order182',String(g.base));nav.append(h);return h;});
+ const key=b=>b.id==='forgeTrophyRoomNav'?'forge trophy room':b.id==='forgeV30Chat'?'forge chat':b.id==='forgeAddon79Cardio'?'forge cardio':norm(b.dataset.section||b.textContent);
+ const visible=b=>!b.hidden&&!b.classList.contains('hidden')&&!b.classList.contains('f50-locked')&&b.dataset.f58Hide!=='1'&&b.dataset.f64Visible!=='0';
+ let queued=false,lastClient=null,coachMindset=null,wasClient=false;
+ function sync(){queued=false;const isAdmin=admin(),isClient=!!own()&&!app.classList.contains('hidden')&&!isAdmin;const target=isAdmin?'1':'0';if(nav.dataset.forgeDiagnosticsAdmin!==target)nav.dataset.forgeDiagnosticsAdmin=target;
+  const diag=document.getElementById('forgeDiagnosticsNav');if(diag){if(diag.hidden===isAdmin)diag.hidden=!isAdmin;if(diag.getAttribute('aria-hidden')!==String(!isAdmin))diag.setAttribute('aria-hidden',String(!isAdmin));if(diag.tabIndex!==(isAdmin?0:-1))diag.tabIndex=isAdmin?0:-1;}
+  nav.classList.toggle('forge-client-home182',isClient);const buttons=[...nav.querySelectorAll(':scope > button')];let counts=[0,0,0];
+  for(const b of buttons){if(!isClient)continue;const k=key(b);let idx=sections.findIndex(g=>g.keys.includes(k));if(idx<0)idx=2;const g=sections[idx],j=g.keys.indexOf(k);const order=String(g.base+1+(j<0?g.keys.length:j));if(b.style.getPropertyValue('--forge-client-order182')!==order)b.style.setProperty('--forge-client-order182',order);if(visible(b)&&b!==diag)counts[idx]++;}
+  list.forEach((h,i)=>{const hide=!isClient||counts[i]===0;if(h.hidden!==hide)h.hidden=hide;});
+  const mindset=document.getElementById('forgeMindset');if(isClient&&lastClient!==own()){if(!wasClient&&mindset)coachMindset=mindset.open;lastClient=own();if(mindset)mindset.open=false;}else if(isAdmin&&wasClient&&mindset&&coachMindset!==null){mindset.open=coachMindset;lastClient=null;}if(!own())lastClient=null;wasClient=isClient;
+ }
+ function schedule(){if(!queued){queued=true;requestAnimationFrame(sync);}}let identity='';function roleChanged(){const next=String(own())+':'+String(role)+':'+app.classList.contains('hidden');if(next!==identity){identity=next;sync();}}window.forgeClientHome182={sync,roleChanged};new MutationObserver(schedule).observe(nav,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','data-f58-hide','data-f64-visible','data-section']});new MutationObserver(schedule).observe(app,{attributes:true,attributeFilter:['class','hidden']});sync();
+})();
+</script>
+<script id="forge-floating-clock-182">
+(()=>{'use strict';const panel=document.getElementById('ftPanel'),main=document.getElementById('ftClock'),content=document.getElementById('ftContent');if(!panel||!main||!content)return;
+ const E=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;},B=(text,label,cls)=>{const b=E('button',text,cls);b.type='button';b.setAttribute('aria-label',label);return b;};
+ const box=E('div');box.id='forgeFloatClock182';box.hidden=true;box.setAttribute('aria-label','Cronometro flottante');
+ const grip=B('⠿','Sposta cronometro: trascina o usa le frecce','forge-float-grip182'),mini=B('−','Riduci cronometro','forge-float-collapse182');const session=E('div',null,'forge-float-time182'),rest=E('div',null,'forge-float-time182 forge-float-recovery182'),sessionValue=E('strong','00:00:00'),restValue=E('strong','—');session.append(E('small','Allenamento'),sessionValue);rest.append(E('small','Recupero'),restValue);box.append(grip,session,rest,mini);const safe=E('i',null,'forge-float-safe182');safe.setAttribute('aria-hidden','true');panel.append(safe,box);
+ let owner=null,clockOwner=null,restClock=null,restObserver=null,queued=false,drag=null,pos=null,minimized=false;
+ const current=()=>typeof user==='undefined'?null:user?.id;
+ const storageKey=()=>owner?'forge_float_clock_182_'+owner:null;
+ function read(){pos=null;minimized=false;try{const x=JSON.parse(localStorage.getItem(storageKey())||'null');if(x&&Number.isFinite(x.x)&&Number.isFinite(x.y)){pos={x:Math.min(1,Math.max(0,x.x)),y:Math.min(1,Math.max(0,x.y))};minimized=!!x.m;}}catch(e){}setMini(minimized,false);}
+ function save(){try{if(owner&&pos)localStorage.setItem(storageKey(),JSON.stringify({...pos,m:minimized}));}catch(e){}}
+ function bounds(){const vv=window.visualViewport,css=getComputedStyle(safe),pad=k=>parseFloat(css[k])||0;const left=(vv?.offsetLeft||0)+Math.max(10,pad('paddingLeft')),top=(vv?.offsetTop||0)+Math.max(10,pad('paddingTop'),parseFloat(getComputedStyle(panel).paddingTop)||0);const right=(vv?.offsetLeft||0)+(vv?.width||window.innerWidth)-Math.max(10,pad('paddingRight'))-box.offsetWidth,bottom=(vv?.offsetTop||0)+(vv?.height||window.innerHeight)-Math.max(14,pad('paddingBottom'))-box.offsetHeight;return {left,top,right:Math.max(left,right),bottom:Math.max(top,bottom)};}
+ function place(x,y,persist=false){const b=bounds(),left=Math.min(b.right,Math.max(b.left,x)),top=Math.min(b.bottom,Math.max(b.top,y));box.style.left=left+'px';box.style.top=top+'px';if(persist){pos={x:b.right>b.left?(left-b.left)/(b.right-b.left):0,y:b.bottom>b.top?(top-b.top)/(b.bottom-b.top):0};save();}}
+ function restore(){if(box.hidden)return;const b=bounds();place(pos?b.left+pos.x*(b.right-b.left):b.right,pos?b.top+pos.y*(b.bottom-b.top):b.top);}
+ function setMini(v,persist=true){minimized=v;box.dataset.minimized=v?'1':'0';mini.textContent=v?'+':'−';mini.setAttribute('aria-label',v?'Espandi cronometro':'Riduci cronometro');if(persist){restore();const rect=box.getBoundingClientRect();place(rect.left,rect.top,true);}}
+ mini.onclick=()=>setMini(!minimized);
+ grip.addEventListener('pointerdown',e=>{if(e.button!==undefined&&e.button!==0)return;const rect=box.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:rect.left,top:rect.top};grip.setPointerCapture?.(e.pointerId);e.preventDefault();});
+ grip.addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;place(drag.left+e.clientX-drag.x,drag.top+e.clientY-drag.y);});function end(e){if(drag?.id!==e.pointerId)return;drag=null;const rect=box.getBoundingClientRect();place(rect.left,rect.top,true);try{grip.releasePointerCapture?.(e.pointerId);}catch(err){}}grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);grip.addEventListener('lostpointercapture',end);
+ grip.addEventListener('keydown',e=>{const delta={ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];if(!delta)return;e.preventDefault();const rect=box.getBoundingClientRect();place(rect.left+delta[0],rect.top+delta[1],true);});
+ function mirror(){if(box.hidden||current()!==clockOwner)return;const a=main.textContent.trim(),b=restClock?.textContent.trim()||'—';if(sessionValue.textContent!==a)sessionValue.textContent=a;if(restValue.textContent!==b)restValue.textContent=b;}
+ function sync(){queued=false;const uid=current(),clock=content.querySelector('.forge-rest-live [role="timer"]');if(owner!==uid){owner=uid;read();}if(clock!==restClock){restObserver?.disconnect();restClock=clock;clockOwner=clock?.closest('.forge-rest-live')?.dataset.forgeClockOwner||null;if(clock){restObserver=new MutationObserver(mirror);restObserver.observe(clock,{childList:true,subtree:true,characterData:true});}}const show=!!uid&&clockOwner===uid&&!!clock&&!panel.hidden&&panel.classList.contains('forge85-open')&&!content.inert&&!content.closest('[inert]');if(box.hidden===show){box.hidden=!show;if(show)restore();}if(show)mirror();}
+ function schedule(){if(!queued){queued=true;requestAnimationFrame(sync);}}
+ new MutationObserver(mirror).observe(main,{childList:true,characterData:true,subtree:true});new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches?.('.forge-rest-live,[role=timer]')||n.querySelector?.('.forge-rest-live,[role=timer]')))))schedule();}).observe(content,{childList:true,subtree:true,attributes:true,attributeFilter:['inert']});new MutationObserver(schedule).observe(panel,{attributes:true,attributeFilter:['class','hidden']});new MutationObserver(schedule).observe(document.getElementById('app'),{attributes:true,attributeFilter:['class','hidden']});let lastIdentity=current();window.forgeFloatingClock182={roleChanged(){if(current()!==lastIdentity){lastIdentity=current();sync();}}};if(typeof ResizeObserver==='function')new ResizeObserver(()=>restore()).observe(box);window.addEventListener('resize',restore);window.visualViewport?.addEventListener('resize',restore);window.visualViewport?.addEventListener('scroll',restore);sync();
+})();
+</script>
+<!-- END FORGE CLIENT HOME / FLOATING CLOCK -->
+
 </body>
 </html>
