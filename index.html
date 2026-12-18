@@ -32674,7 +32674,7 @@ html:root body #app #mainNav.forge-admin-home button:not(:has(svg))[data-f79-ico
 </style>
 <script id="forge-release-check">
 (()=>{
- const version='2026.12.18.4';
+ const version='2026.12.18.5';
  const footer=document.querySelector('footer');
  if(!footer)return;
  const label=document.createElement('div');label.textContent='Versione '+version;footer.append(label);
@@ -33112,10 +33112,10 @@ body.forge-ux-coach #sectionContent .f68-photo img{content-visibility:auto;conta
   const prefPrefix='forge_home_cover_expanded_v2_';
   const remembered=new Map();
   let owner=null,expanded=true;
-  const accountId=()=>typeof user!=='undefined'&&user&&role==='admin'?String(user.id):null;
+  const accountId=()=>typeof user!=='undefined'&&user?.id&&!byId('app').classList.contains('hidden')?String(user.id):null;
   function readPreference(id){
    if(remembered.has(id))return remembered.get(id);
-   let value=true; // The coach's requested initial state is expanded.
+   let value=role==='admin'; // Existing coach default; compact by default for clients.
    try{const saved=localStorage.getItem(prefPrefix+id);if(saved==='0'||saved==='1')value=saved==='1';}catch(e){}
    remembered.set(id,value);return value;
   }
@@ -33129,7 +33129,7 @@ body.forge-ux-coach #sectionContent .f68-photo img{content-visibility:auto;conta
    if(toggle.getAttribute('aria-expanded')!==String(open))toggle.setAttribute('aria-expanded',String(open));
   }
   const toggle=B('Espandi',()=>{
-   if(!isCoach())return;
+   if(!accountId())return;
    syncCover();if(!owner)return;
    expanded=!expanded;remembered.set(owner,expanded);
    try{localStorage.setItem(prefPrefix+owner,expanded?'1':'0');}catch(e){}
@@ -35450,7 +35450,17 @@ html:root body #app #mainNav.forge-client-home182>.forge-client-zone182{grid-col
 <style id="forge-client-dashboard184-css">
 /* Forge Client Home 3.0: visible hierarchy, no external assets, no added data fetches. */
 body.forge-client184 #forgeBrandHeader{padding:7px 12px!important}
-body.forge-client184 #forgeBrandHeader>img{max-width:230px!important;max-height:92px!important}
+html body.forge-client184 #forgeBrandHeader>img{width:min(100%,320px)!important;max-width:320px!important;height:auto!important;max-height:124px!important;object-fit:contain!important}
+@media(max-width:350px){html body.forge-client184 #forgeBrandHeader>img{max-width:100%!important;max-height:110px!important}}
+/* Same cover controller and account-specific preference as the coach home. */
+html body.forge-client184 #f29Cover:not([hidden]){display:block!important;position:relative;margin:7px 0 0!important;padding:0!important;border-radius:10px!important;overflow:hidden!important;background:#0b0b0d}
+html body.forge-client184 #f29Cover:not([hidden]):not(.forge-cover-expanded){height:88px!important;max-height:88px!important}
+html body.forge-client184 #f29Cover:not(.forge-cover-expanded)>img{display:block!important;width:100%!important;height:100%!important;max-height:88px!important;object-fit:cover!important;object-position:center 34%!important;margin:0!important}
+html body.forge-client184 #f29Cover.forge-cover-expanded{height:auto!important;max-height:none!important}
+html body.forge-client184 #f29Cover.forge-cover-expanded>img{height:auto!important;max-height:none!important;object-fit:contain!important}
+html body.forge-client184 #f29Cover>#forgeCoverToggle{display:flex!important;align-items:center!important;justify-content:center!important;position:absolute!important;bottom:3px!important;right:3px!important;width:auto!important;min-width:64px!important;min-height:44px!important;margin:0!important;padding:5px 9px!important;background:#101014eb!important;color:var(--gold,#e9c675)!important;border:1px solid var(--line)!important;border-radius:9px!important;font-size:12px!important;line-height:1.2!important;touch-action:manipulation;box-shadow:none!important}
+html body.forge-client184 #f29Cover>#forgeCoverToggle:focus-visible{outline:2px solid var(--gold)!important;outline-offset:-2px!important}
+html body.forge-client184 #f29Cover[hidden]{display:none!important}
 body.forge-client184 #app>.f29-home{padding:9px 11px!important;border-radius:14px!important;margin-bottom:8px!important}
 body.forge-client184 #app>.f29-home #welcome{font-size:18px!important;line-height:1.2!important}
 body.forge-client184 #app>.f29-home #roleInfo{margin:2px 0!important;font-size:12px!important}
